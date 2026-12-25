@@ -28,6 +28,7 @@ jobs:
           /tmp/phone/bin/pip install -q -r phone/server/requirements.txt
           /tmp/phone/bin/python phone/server/test_server.py -v
           /tmp/phone/bin/python midnight/server/test_midnight.py -v
+          python3 midnight/server/test_engine.py -v
 
       - name: Check the pages that run on iOS 9
         run: node --expose-internals common/es5check.js retro3/Resources/www/*.js retro3/Resources/www/index.html midnight/web/net.js midnight/web/op.html
@@ -69,6 +70,9 @@ jobs:
         run: |
           python3 repo/build_repo.py debs repo/public
           cp -r retro3/Resources/www repo/public/retro3
+          python3 midnight/make_html.py
+          mkdir -p repo/public/midnight2
+          cp midnight/midnight2.html repo/public/midnight2/index.html
           cat repo/public/Packages
 
       - uses: actions/upload-artifact@v7

@@ -2,6 +2,7 @@
 // iOS 9でも動くよう、古い書き方(ES5)だけで書いている。
 function Midnight(role, on) {
   var panel = document.getElementById("lobby"), ws = null, room = "", last = null, retry = null, wanted = false;
+  var peer = typeof PeerSocket !== "undefined", digits = peer ? 6 : 4;   // サーバーなしの版では、相手のブラウザと直接つなぐ
   function el(tag, text, parent) {
     var e = document.createElement(tag);
     if (text) e.appendChild(document.createTextNode(text));
@@ -22,12 +23,12 @@ function Midnight(role, on) {
     el("p", role === "duo" ? "ふたりの探検者。地図も監視室もありません。頼れるのは、相棒の声だけです。" : role === "play" ? "あなたは探検者。暗い建物の中を歩きます。" : "あなたはオペレーター。監視室から探検者を助けます。", panel);
     if (problem) el("p", problem, panel).className = "problem";
     var input = el("input", "", panel);
-    input.type = "tel"; input.maxLength = 4; input.placeholder = "部屋番号（4桁）"; input.setAttribute("aria-label", "部屋番号");
-    var hash = location.hash.replace(/\D/g, "").slice(0, 4);
+    input.type = "tel"; input.maxLength = digits; input.placeholder = "部屋番号（" + digits + "桁）"; input.setAttribute("aria-label", "部屋番号");
+    var hash = location.hash.replace(/\D/g, "").slice(0, digits);
     input.value = hash;
     button("この部屋に入る", panel, function () {
       var code = input.value.replace(/\D/g, "");
-      if (code.length === 4) join(code); else entrance("4桁の部屋番号を入れてください");
+      if (code.length === digits) join(code); else entrance(digits + "桁の部屋番号を入れてください");
     });
     button("新しい部屋を作る", panel, function () { join(""); }).className = "second";
     if (/MidnightApp/.test(navigator.userAgent)) button("接続先を変える", panel, function () { location.href = "midnight://server"; }).className = "link";
@@ -37,7 +38,7 @@ function Midnight(role, on) {
     wanted = true;
     open(true);
     el("p", "つないでいます", panel);
-    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws = peer ? new PeerSocket() : new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
     ws.onopen = function () { send({ t: "join", role: role, room: code }); };
     ws.onmessage = function (event) { receive(JSON.parse(event.data)); };
     ws.onclose = function () {
