@@ -1,0 +1,187 @@
+"""YouTubeに接続せずに確かめられる部分のテスト（GitHub Actionsでも動く）。"""
+import io
+import os
+import socket
+import sys
+import tarfile
+import tempfile
+import threading
+import types
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "server"), os.path.join(ROOT, "repo")]
+try:
+    import yt_dlp  # noqa: F401
+except ImportError:   # この中のテストでは動画の取り出しを使わない
+    fake = types.ModuleType("yt_dlp")
+    fake.utils = types.SimpleNamespace(DownloadError=Exception)
+    sys.modules["yt_dlp"] = fake
+
+import build_repo  # noqa: E402
+from ytrelay import config, pb, render  # noqa: E402
+from ytrelay.app import make_server  # noqa: E402
+from ytrelay.innertube import items_of, last_token  # noqa: E402
+from ytrelay.playback import Playback, Unplayable, is_media_host  # noqa: E402
+
+VIDEO = {"type": "video", "id": "dQw4w9WgXcQ", "title": "題名", "thumbs": [("https://i/x.jpg", 1, 1)],
+         "channel": "人", "channel_id": "UC" + "a" * 22, "avatar": [], "published": "1 日前",
+         "views": "5回視聴", "length": "1:02", "seconds": 62, "live": False}
+
+
+class Protobuf(unittest.TestCase):
+    def test_known_bytes(self):
+        self.assertEqual(pb.enc((1, 150)), b"\x08\x96\x01")
+        self.assertEqual(pb.enc((2, "testing")), b"\x12\x07testing")
+        self.assertEqual(pb.enc((1, None), None, (3, False)), b"\x18\x00")
+
+    def test_round_trip_with_large_field_numbers(self):
+        msg = pb.dec(pb.enc((49399797, pb.enc((1, "あ"))), (5, 2 ** 40)))
+        self.assertEqual(pb.text(msg, 49399797, 1), "あ")
+        self.assertEqual(pb.get(msg, 5), 2 ** 40)
+
+    def test_broken_input_is_rejected(self):
+        for raw in (b"\x12\x7fabc", b"\xff", b"\x00\x01", b"\x0b"):
+            with self.assertRaises(ValueError):
+                pb.dec(raw)
+
+
+class Parsing(unittest.TestCase):
+    def test_lockup(self):
+        node = {"lockupViewModel": {
+            "contentId": "E9de-cmycx8", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+            "contentImage": {"thumbnailViewModel": {
+                "image": {"sources": [{"url": "//i.ytimg.com/a.jpg", "width": 2, "height": 1}]},
+                "overlays": [{"thumbnailBadgeViewModel": {"text": "3:24"}}]}},
+            "metadata": {"lockupMetadataViewModel": {
+                "title": {"content": "T"},
+                "metadata": {"contentMetadataViewModel": {"metadataRows": [
+                    {"metadataParts": [{"text": {"content": "C"}}]},
+                    {"metadataParts": [{"text": {"content": "2947万"}, "accessibilityLabel": "2947万回視聴"},
+                                       {"text": {"content": "7 年前"}}]}]}}}}}}
+        v, = items_of(node)
+        self.assertEqual((v["channel"], v["views"], v["published"], v["seconds"]),
+                         ("C", "2947万回視聴", "7 年前", 204))
+        self.assertEqual(v["thumbs"], [("https://i.ytimg.com/a.jpg", 2, 1)])
+
+    def test_last_token_ignores_other_commands(self):
+        node = [{"button": {"continuationCommand": {"token": "bad"}}},
+                {"continuationItemRenderer": {"e": {"continuationCommand": {"token": "good"}}}}]
+        self.assertEqual(last_token(node), "good")
+
+
+class Rendering(unittest.TestCase):
+    def test_feed_card_and_token(self):
+        page = pb.dec(render.browse("v", [render.tab("t", "FE", render.section_list(
+            render.sections_of([VIDEO], "context"), "feed|home|20"), True)]))
+        tab = pb.dec(pb.get(page, 9, 58173949, 1, 58174010))
+        self.assertEqual(pb.text(tab, 4, 49399797, 1, 50195462, 1, 89018663, 14), VIDEO["id"])
+        self.assertEqual(pb.text(tab, 4, 49399797, 2, 52047593, 1), "feed|home|20")
+
+    def test_player_answer(self):
+        page = pb.dec(render.player("v", {
+            "id": VIDEO["id"], "title": "t", "seconds": 9, "channel": "c", "channel_id": "u",
+            "description": "", "views": 1, "live": False, "thumbs": [], "hls": "http://h/m.m3u8",
+            "mp4": None, "captions": []}))
+        self.assertEqual(pb.get(page, 2, 1), 0)
+        self.assertEqual(pb.text(page, 4, 5), "http://h/m.m3u8")
+        self.assertIsNone(pb.get(page, 4, 2))
+
+
+class Formats(unittest.TestCase):
+    def test_only_what_the_4s_can_play(self):
+        def f(i, h, codec="avc1.4D401E", fps=30, protocol="m3u8_native"):
+            return {"format_id": i, "height": h, "width": h * 16 // 9, "vcodec": codec, "fps": fps,
+                    "protocol": protocol, "tbr": h}
+        info = {"formats": [f("229", 240), f("230", 360), f("231", 480), f("311", 720, fps=60),
+                            f("605", 360, "vp09"), f("270", 1080), f("136", 720, protocol="https")]}
+        chosen = [x["format_id"] for x in Playback(dict(config.DEFAULTS)).video_formats(info)]
+        self.assertEqual(chosen, ["230", "229", "231"])
+
+    def test_original_audio_is_preferred(self):
+        audio = [{"format_id": i, "vcodec": "none", "protocol": "m3u8_native", "language_preference": p}
+                 for i, p in (("234-0", -1), ("234-1", 10), ("233-1", 10))]
+        self.assertEqual(Playback(dict(config.DEFAULTS)).audio_format({"formats": audio})["format_id"], "234-1")
+
+    def test_media_hosts(self):
+        self.assertTrue(is_media_host("https://rr1---sn.googlevideo.com/x"))
+        for url in ("http://rr1.googlevideo.com/x", "https://googlevideo.com.evil.example/",
+                    "https://evil.example/?.googlevideo.com", "https://192.168.1.1/"):
+            self.assertFalse(is_media_host(url), url)
+
+
+class Http(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = make_server(dict(config.DEFAULTS), "127.0.0.1", 0)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def get(self, path, data=None):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d%s" % (self.port, path), data, 5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def test_ping(self):
+        self.assertEqual(self.get("/ping"), (200, b"YT13REVIVE!"))
+
+    def test_guide_has_four_tabs(self):
+        status, body = self.get("/relay/youtubei.googleapis.com/youtubei/v1/guide?key=x", b"")
+        items = pb.dec(body)[4]
+        self.assertEqual(status, 200)
+        self.assertEqual(len(pb.dec(pb.dec(items[1])[117866661][0])[1]), 4)
+
+    def test_is_not_an_open_proxy(self):
+        self.assertEqual(self.get("/relay/example.com/secret"), (204, b""))
+        code = "aHR0cHM6Ly9leGFtcGxlLmNvbS8"   # https://example.com/
+        self.assertEqual(self.get("/live/%s.ts" % code)[0], 404)
+
+    def test_repo_cannot_escape_its_folder(self):
+        for path in ("/repo/../../server/ytrelay/app.py", "/repo/%2e%2e/build_repo.py",
+                     "/repo/..%5cbuild_repo.py", "/repo/C:%5cWindows%5cwin.ini"):
+            self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_too_large_body_is_refused(self):
+        with socket.create_connection(("127.0.0.1", self.port), 5) as s:
+            s.sendall(b"POST /log HTTP/1.1\r\nHost: x\r\nContent-Length: 99999999999\r\n\r\n")
+            self.assertIn(b"502", s.recv(64))
+
+
+class Repository(unittest.TestCase):
+    @staticmethod
+    def make_deb(path):
+        def member(name, body):
+            return (name.ljust(16) + "0".ljust(12) + "0".ljust(6) * 2 + "100644".ljust(8) +
+                    str(len(body)).ljust(10) + "`\n").encode() + body + b"\n" * (len(body) % 2)
+        control = b"Package: a.b\nName: N\nVersion: 1.2\nArchitecture: iphoneos-arm\n"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            info = tarfile.TarInfo("./control")
+            info.size = len(control)
+            tar.addfile(info, io.BytesIO(control))
+        with open(path, "wb") as f:
+            f.write(b"!<arch>\n" + member("debian-binary", b"2.0\n") + member("control.tar.gz", buf.getvalue()))
+
+    def test_packages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.make_deb(os.path.join(folder, "x.deb"))
+            out = os.path.join(folder, "public")
+            self.assertEqual(build_repo.build(folder, out), 1)
+            with open(os.path.join(out, "Packages"), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("Package: a.b\n", text)
+            self.assertIn("Filename: ./debs/x.deb\n", text)
+            self.assertIn("Size: %d\n" % os.path.getsize(os.path.join(out, "debs", "x.deb")), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

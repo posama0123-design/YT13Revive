@@ -1,0 +1,67 @@
+name: Build and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      THEOS: /home/runner/theos
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the server
+        run: python3 -m unittest discover -s server/tests -v
+
+      - name: Install Theos
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fakeroot dpkg perl zip unzip rsync curl xz-utils libtinfo6
+          git clone --quiet --depth 1 --recurse-submodules --shallow-submodules https://github.com/theos/theos.git "$THEOS"
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$THEOS/toolchain"
+          mkdir -p "$THEOS/sdks"
+          curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS9.3.sdk.tar.xz | tar -xJ -C "$THEOS/sdks"
+
+      - name: Build the package
+        run: make -C tweak package FINALPACKAGE=1
+
+      - name: Build the Cydia repository
+        run: |
+          python3 repo/build_repo.py tweak/packages repo/public
+          cat repo/public/Packages
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: tweak/packages/*.deb
+          if-no-files-found: error
+
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: repo/public
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,11 @@
+{
+  "hl": "ja",
+  "gl": "JP",
+  "playback": "hls",
+  "max_height": 720,
+  "start_height": 360,
+  "feed_card": "context",
+  "home_queries": ["音楽", "ゲーム実況", "ニュース", "料理", "アニメ", "動物"],
+  "subscriptions": ["@HikakinTV"],
+  "repo_url": "https://posama0123-design.github.io/YT13Revive/"
+}
