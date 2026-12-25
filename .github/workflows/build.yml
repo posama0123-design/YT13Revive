@@ -27,6 +27,7 @@ jobs:
           python3 -m venv /tmp/phone
           /tmp/phone/bin/pip install -q -r phone/server/requirements.txt
           /tmp/phone/bin/python phone/server/test_server.py -v
+          /tmp/phone/bin/python midnight/server/test_midnight.py -v
 
       - name: Install Theos
         run: |
@@ -56,7 +57,7 @@ jobs:
       - name: Build the packages
         run: |
           mkdir debs
-          for project in tweak discord twitter phone/ios screenrec; do
+          for project in tweak discord twitter phone/ios screenrec midnight/ios; do
             make -C "$project" package FINALPACKAGE=1
             cp "$project"/packages/*.deb debs/
           done

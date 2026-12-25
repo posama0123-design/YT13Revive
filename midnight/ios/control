@@ -1,0 +1,10 @@
+Package: com.yt13revive.midnight
+Name: Midnight Operator
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Two-player co-op horror game. Guide a friend through a haunted building from your iPhone (beta).
+ Needs the game server running on a PC.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Games
+Depends: firmware (>= 9.0), firmware (<< 11.0)

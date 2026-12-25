@@ -19,7 +19,8 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`twitter/`**: Twitter用のTweak（試験版）。PCは使いません。
 - **`phone/`**: PCのブラウザとiPhone 4sで通話する「[NetPhone](phone/README.md)」（試験版）。
 - **`screenrec/`**: iOS 9の画面を動画に録る「Screen Rec 9」（試験版）。
-- **`common/`**: DiscordとTwitterのTweakで共用する、記録と画面表示。
+- **`midnight/`**: PCとiPhone 4sで遊ぶ2人協力ホラー「[真夜中オペレーター](midnight/README.md)」（試験版）。
+- **`common/`**: 複数のアプリで共用する部品。
 - **`repo/`**: Cydiaのリポジトリを作るスクリプト。GitHubに送ると自動でビルドと公開が行われます。
 
 YouTubeアプリ本体は含みません。App Storeの「購入済み」から、旧バージョンとしてインストールしてください。

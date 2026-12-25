@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>オペレーター - 真夜中オペレーター</title>
+<!-- iPhone 4s (iOS 9) で動くよう、古い書き方(ES5とfloat/absolute)だけで作っている -->
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body { margin: 0; background: #0b0700; color: #ffb63d; font: 14px/1.6 Menlo, Consolas, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", monospace; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#room { position: relative; margin: 0 auto; height: 100%; }
+#top { height: 26px; line-height: 26px; padding: 0 8px; font-size: 13px; }
+#top span { float: right; }
+#map { display: block; margin: 0 auto; }
+#say { height: 24px; line-height: 24px; padding: 0 8px; font-size: 12px; overflow: hidden; white-space: nowrap; }
+#power { height: 10px; margin: 0 8px; border: 1px solid #8a5f16; } #power i { display: block; height: 100%; width: 100%; background: #ffb63d; }
+#tools { padding: 6px 4px 0; overflow: hidden; }
+#tools button { float: left; width: 25%; height: 60px; padding: 0; font: inherit; font-size: 14px; line-height: 1.35; color: #ffb63d; background: #0b0700; border: 1px solid #5a3e0e; border-radius: 0; }
+#tools small { display: block; font-size: 11px; color: #a9813a; }
+#tools .on { background: #ffb63d; color: #0b0700; } #tools .on small { color: #4a3208; } #tools .poor { opacity: .4; }
+#lobby { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: auto; -webkit-overflow-scrolling: touch; padding: 24px 20px; background: #0b0700; z-index: 2; }
+#lobby h1 { margin: 0 0 6px; font-size: 23px; line-height: 1.4; } #lobby p { margin: 8px 0; } #lobby b { font-size: 26px; letter-spacing: 4px; }
+#lobby input, #lobby button { display: block; width: 100%; height: 46px; margin-top: 10px; font: inherit; font-size: 16px; border-radius: 0; -webkit-appearance: none; }
+#lobby input { background: #000; color: #ffb63d; border: 1px solid #8a5f16; text-align: center; font-size: 20px; }
+#lobby button { border: 0; background: #ffb63d; color: #1a1206; } #lobby button.second { background: none; border: 1px solid #8a5f16; color: #ffb63d; } #lobby button.link { background: none; color: #a9813a; text-decoration: underline; }
+.problem { color: #ff7a5c; } #lobby small { display: block; margin-top: 14px; color: #c79a4c; font-size: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div id="room">
+  <div id="top"><span id="life"></span><b id="info"></b></div>
+  <canvas id="map"></canvas>
+  <div id="say">...</div>
+  <div id="power"><i></i></div>
+  <div id="tools"></div>
+  <div id="lobby"></div>
+</div>
+<script src="/net.js"></script>
+<script>
+"use strict";
+var TOOLS = [["door", "扉", 8], ["light", "照明", 20], ["lure", "おとり", 35], ["mark", "目印", 0]];
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $("map"), g = canvas.getContext("2d"), back = document.createElement("canvas");
+var map = null, state = null, stamp = 0, tool = "door", cell = 0, scale = Math.min(2, window.devicePixelRatio || 1), live = false, size = 0;
+var AC = window.AudioContext || window.webkitAudioContext, audio = null;
+
+function beep(f, sec, vol) {
+  if (!audio) return;
+  var o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
+  o.type = "square"; o.frequency.value = f; v.gain.setValueAtTime(vol || .04, t); v.gain.linearRampToValueAtTime(0, t + sec);
+  o.connect(v); v.connect(audio.destination); o.start(t); o.stop(t + sec);
+}
+document.addEventListener("touchend", function () { if (!audio && AC) { audio = new AC(); beep(1, .01); } }, false);
+document.addEventListener("click", function () { if (!audio && AC) audio = new AC(); }, false);
+
+function say(text) { $("say").textContent = text; }
+function fit() {
+  size = Math.min(window.innerWidth, Math.max(200, window.innerHeight - 136));
+  $("room").style.width = size + "px";
+  canvas.width = canvas.height = size * scale;
+  canvas.style.width = canvas.style.height = size + "px";
+  if (map) { cell = size * scale / map.n; plan(); draw(); }
+}
+
+// 動かない部分（壁と通路）は一度だけ描いておき、毎回はそれを貼るだけにする
+function plan() {
+  back.width = back.height = canvas.width;
+  var b = back.getContext("2d"), n = map.n, x, y;
+  b.fillStyle = "#0b0700"; b.fillRect(0, 0, back.width, back.height);
+  for (y = 0; y < n; y++) for (x = 0; x < n; x++) if (map.grid.charAt(y * n + x) === "0") { b.fillStyle = "#3d2a08"; b.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell)); }
+}
+function box(c, k, color, fill) {
+  var s = cell * k, x = (c[0] + .5) * cell - s / 2, y = (c[1] + .5) * cell - s / 2;
+  if (fill) { g.fillStyle = color; g.fillRect(x, y, s, s); } else { g.strokeStyle = color; g.lineWidth = scale * 1.5; g.strokeRect(x, y, s, s); }
+}
+function ring(c, r, color, width) { g.strokeStyle = color; g.lineWidth = width * scale; g.beginPath(); g.arc((c[0] + .5) * cell, (c[1] + .5) * cell, r * cell, 0, 6.3); g.stroke(); }
+
+function draw() {
+  if (!map) return;
+  var now = Date.now(), i, d;
+  g.drawImage(back, 0, 0);
+  if (!state) return;
+  for (i = 0; i < state.l.length; i++) { g.fillStyle = "rgba(255,240,190,.28)"; g.beginPath(); g.arc((state.l[i][0] + .5) * cell, (state.l[i][1] + .5) * cell, cell * 2.4, 0, 6.3); g.fill(); }
+  for (i = 0; i < map.doors.length; i++) box(map.doors[i], .82, "#ffb63d", state.d[i]);
+  for (i = 0; i < 3; i++) if (!state.f[i]) { d = map.fuses[i]; g.fillStyle = "#ff5a2a"; g.beginPath(); g.arc((d[0] + .5) * cell, (d[1] + .5) * cell, cell * .3, 0, 6.3); g.fill(); }
+  d = state.f[0] && state.f[1] && state.f[2];
+  box(map.exit, .8, d && now % 800 < 400 ? "#b8ffd4" : "#38c172", d);
+  if (state.m) { ring(state.m, .45, "#7fd4ff", 2); ring(state.m, .12, "#7fd4ff", 2); }
+  if (state.u) { ring(state.u, .4 + now % 900 / 400, "#ff9de0", 2); ring(state.u, .3, "#ff9de0", 2); }
+  // 幽霊は、レーダーが最後に見つけた場所にだけ出る。時間がたつほど薄くなる
+  var age = state.age + (now - stamp) / 1000;
+  g.globalAlpha = Math.max(.25, 1 - age / 2);
+  for (i = 0; i < state.g.length; i++) {
+    d = state.g[i];
+    g.fillStyle = d[2] ? "#ff2a12" : "#f4f4f4"; g.beginPath(); g.arc(d[0] * cell, d[1] * cell, cell * .42, 0, 6.3); g.fill();
+    if (d[2]) { g.strokeStyle = "#ff2a12"; g.lineWidth = scale; g.beginPath(); g.arc(d[0] * cell, d[1] * cell, cell * .8, 0, 6.3); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+  g.save(); g.translate(state.x * cell, state.y * cell); g.rotate(state.a);
+  g.fillStyle = "#6fe3ff"; g.beginPath(); g.moveTo(cell * .55, 0); g.lineTo(-cell * .38, cell * .38); g.lineTo(-cell * .38, -cell * .38); g.fill(); g.restore();
+  if (state.run) ring([state.x - .5, state.y - .5], .75, "rgba(111,227,255,.6)", 1);
+}
+
+TOOLS.forEach(function (t) {
+  var b = document.createElement("button"), s = document.createElement("small");
+  b.type = "button"; b.id = "tool-" + t[0]; b.appendChild(document.createTextNode(t[1])); s.appendChild(document.createTextNode(t[2] ? "電力 " + t[2] : "無料")); b.appendChild(s);
+  b.onclick = function () { choose(t[0]); };
+  $("tools").appendChild(b);
+});
+var HELP = { door: "扉: 四角い枠を押すと開け閉め", light: "照明: 押した場所を7秒照らす", lure: "おとり: 音で幽霊を呼び寄せる", mark: "目印: 探検者に行き先を見せる" };
+function choose(name) { tool = name; TOOLS.forEach(function (t) { $("tool-" + t[0]).className = t[0] === name ? "on" : ""; }); say(HELP[name]); meters(); }
+function meters() {
+  if (!state) return;
+  $("power").firstChild.style.width = state.p + "%";
+  TOOLS.forEach(function (t) { $("tool-" + t[0]).className = (t[0] === tool ? "on" : "") + (state.p < t[2] ? " poor" : ""); });
+  var got = state.f[0] + state.f[1] + state.f[2];
+  $("info").textContent = map.night + "日目の夜  ヒューズ " + got + "/3";
+  $("life").textContent = "残り" + "●●●".slice(0, state.life) + "○○○".slice(0, 3 - state.life);
+}
+
+function tap(px, py) {
+  if (!map || !live) return;
+  var r = canvas.getBoundingClientRect(), fx = (px - r.left) * scale / cell, fy = (py - r.top) * scale / cell, best = null, near = 1.7, x, y, d, i;
+  // 指は太いので、近くにある押せる場所を選ぶ
+  if (tool === "door") {
+    for (i = 0; i < map.doors.length; i++) { d = Math.sqrt(Math.pow(map.doors[i][0] + .5 - fx, 2) + Math.pow(map.doors[i][1] + .5 - fy, 2)); if (d < near) { near = d; best = map.doors[i]; } }
+  } else {
+    for (y = Math.floor(fy) - 1; y <= fy + 1; y++) for (x = Math.floor(fx) - 1; x <= fx + 1; x++)
+      if (x >= 0 && y >= 0 && x < map.n && y < map.n && map.grid.charAt(y * map.n + x) === "0") { d = Math.sqrt(Math.pow(x + .5 - fx, 2) + Math.pow(y + .5 - fy, 2)); if (d < near) { near = d; best = [x, y]; } }
+  }
+  if (best) net.send({ t: "act", k: tool, x: best[0], y: best[1] }); else say(HELP[tool]);
+}
+var touched = 0;
+canvas.addEventListener("touchstart", function (e) { e.preventDefault(); touched = Date.now(); tap(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, false);
+canvas.addEventListener("mousedown", function (e) { if (Date.now() - touched > 800) tap(e.clientX, e.clientY); }, false);
+document.addEventListener("touchmove", function (e) { var n = e.target; while (n && n !== $("lobby")) n = n.parentNode; if (!n) e.preventDefault(); }, false);
+
+var EVENTS = {
+  fuse: ["探検者がヒューズを手に入れた", 880], chase: ["！ 幽霊が探検者に気づいた", 220], caught: ["！！ 探検者が捕まった", 110]
+};
+var net = Midnight("op", {
+  map: function (m) { map = m; state = null; live = true; choose("door"); fit(); },
+  s: function (m) {
+    var i;
+    state = m; stamp = Date.now(); live = true;
+    for (i = 0; i < m.e.length; i++) if (EVENTS[m.e[i]]) { say(EVENTS[m.e[i]][0]); beep(EVENTS[m.e[i]][1], .35, .08); }
+    if (m.age < .08 && m.g.length) beep(1400, .03, .015);
+    meters();
+  },
+  say: function (m) { if (m.m) { say(m.m); beep(160, .15); } else beep(620, .05); },
+  pause: function () { live = false; },
+  help: function (panel, el) { el("small", "水色の三角が探検者、白い丸が幽霊（赤は追跡中）、赤い点がヒューズ、緑が出口、四角い枠が扉です。幽霊は閉じた扉を通れません。電力は少しずつ戻ります。", panel); }
+});
+choose("door");
+window.addEventListener("resize", fit, false);
+fit();
+// 4sの負担を減らすため、1秒に12回だけ描く
+setInterval(function () { if (live) draw(); }, 83);
+</script>
+</body>
+</html>

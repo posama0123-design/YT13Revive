@@ -9,24 +9,22 @@
                                             connected(number) ended(reason)
   バイナリ = 音声20ms分。16kHz・モノラル・μ-law・320バイト。通話相手にそのまま渡す。
 """
-import argparse
 import asyncio
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
-import shutil
-import socket
 import sys
-from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "common"))
+import hosting  # noqa: E402
+
 PAGE = os.path.join(os.path.dirname(HERE), "web", "index.html")
 PORT = 8020
 FRAME = 320
@@ -124,22 +122,13 @@ class Exchange:
         log.info("%s と %s の通話が終了 (%s)", pretty(me.number), pretty(other.number), reason)
 
 
-def allowed(request):
-    """LANかトンネルからの接続だけを受ける。ほかのサイトのページからの接続も断る。"""
-    ip = ipaddress.ip_address(request.remote.split("%")[0])
-    if not (ip.is_private or ip.is_loopback or ip.is_link_local):
-        return False
-    origin = request.headers.get("Origin")
-    return not origin or urlsplit(origin).netloc == request.headers.get("Host")
-
-
 async def page(request):
     return web.FileResponse(PAGE, headers={
         "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
 
 
 async def socket_handler(request):
-    if not allowed(request):
+    if not hosting.allowed(request):
         raise web.HTTPForbidden()
     exchange = request.app["exchange"]
     if len(exchange.clients) >= MAX_CLIENTS:
@@ -190,20 +179,6 @@ async def socket_handler(request):
     return ws
 
 
-class Discovery(asyncio.DatagramProtocol):
-    """iPhoneがLANに流す「サーバーはどこ?」に答える。"""
-
-    def __init__(self, port):
-        self.port = port
-
-    def connection_made(self, transport):
-        self.transport = transport
-
-    def datagram_received(self, data, addr):
-        if data == b"NETPHONE?" and ipaddress.ip_address(addr[0]).is_private:
-            self.transport.sendto(b"NETPHONE!%d" % self.port, addr)
-
-
 def load_secret():
     path = os.path.join(HERE, "secret.key")
     if not os.path.exists(path):
@@ -221,73 +196,10 @@ def make_app(secret):
     return app
 
 
-def lan_address():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("8.8.8.8", 53))   # UDPなので実際には何も送信されない
-            return s.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
-
-
-async def tunnel(port):
-    """cloudflaredを動かし、発行された公開URLを表示する。"""
-    process = await asyncio.create_subprocess_exec(
-        "cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:%d" % port,
-        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-    shown = False
-    try:
-        async for raw in process.stderr:
-            line = raw.decode("utf-8", "replace").strip()
-            found = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-            if found and not shown and "api." not in found.group():
-                shown = True
-                print("\n  ★ 友達に送るURL: %s\n    （起動するたびに変わります。知っている人だけが使えるので、公開の場に書かないでください）\n"
-                      % found.group(), flush=True)
-            elif " ERR " in line:
-                log.warning("トンネル: %s", line[:200])
-        log.warning("トンネルが終了しました。起動し直してください")
-    finally:
-        if process.returncode is None:
-            process.terminate()
-
-
-async def serve(args):
-    runner = web.AppRunner(make_app(load_secret()), access_log=None)
-    await runner.setup()
-    try:
-        await web.TCPSite(runner, args.host, args.port).start()
-        await asyncio.get_running_loop().create_datagram_endpoint(
-            lambda: Discovery(args.port), local_addr=(args.host, args.port))
-    except OSError as e:
-        raise SystemExit("ポート %d を使えません。すでに起動していませんか? (%s)" % (args.port, e))
-    print("=" * 60)
-    print("  NetPhone 中継サーバー（止めるには Ctrl+C）")
-    print("  このPCで使う        : http://localhost:%d/" % args.port)
-    print("  iPhoneアプリの接続先: %s:%d（同じWi-Fiなら自動で見つかります）" % (lan_address(), args.port))
-    print("=" * 60, flush=True)
-    if args.public:
-        print("  公開URLを準備しています...", flush=True)
-        await tunnel(args.port)
-    await asyncio.Event().wait()
-
-
-def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--public", action="store_true", help="Cloudflare Tunnelで公開する")
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=PORT)
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    if args.public and not shutil.which("cloudflared"):
-        raise SystemExit("cloudflared が見つかりません。次のコマンドで入れてください:\n"
-                         "  winget install Cloudflare.cloudflared")
-    try:
-        asyncio.run(serve(args))
-    except KeyboardInterrupt:
-        print("終了しました")
+def notes(port, address):
+    return ("このPCで使う        : http://localhost:%d/" % port,
+            "iPhoneアプリの接続先: %s:%d（同じWi-Fiなら自動で見つかります）" % (address, port))
 
 
 if __name__ == "__main__":
-    main()
+    hosting.main(lambda: make_app(load_secret()), "NetPhone 中継サーバー", "NETPHONE", PORT, notes)
