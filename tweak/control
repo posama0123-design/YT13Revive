@@ -1,6 +1,6 @@
 Package: com.yt13revive.tweak
 Name: YT13 Revive
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm
 Description: Makes YouTube 13.42.6 work again on iOS 9 through a relay server on your PC.
  Requires the YouTube app (13.42.6) and the YT13 Revive relay server running on a PC in the same LAN.

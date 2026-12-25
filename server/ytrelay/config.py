@@ -9,8 +9,9 @@ DEFAULTS = {
     "port": 8013,
     "hl": "ja",
     "gl": "JP",
-    # 動画の渡し方: hls=HLSのみ / mp4=360pのMP4のみ / both=両方
-    "playback": "hls",
+    # 動画の渡し方。auto は all から始め、アプリが映像を取りに来なければ次の候補に切り替える
+    #   all=すべて / split=映像と音声を別々に(+MP4) / mp4=360pのMP4のみ / hls=HLSのみ
+    "playback": "auto",
     # 4sのA5チップで無理なく再生できる上限
     "max_height": 720,
     # 最初に再生を始める画質
@@ -41,6 +42,6 @@ def load(path=None):
         if unknown:
             raise SystemExit("config.json に知らない項目があります: " + ", ".join(sorted(unknown)))
         cfg.update(user)
-    if cfg["playback"] not in ("hls", "mp4", "both"):
-        raise SystemExit("config.json の playback は hls / mp4 / both のどれかにしてください")
+    if cfg["playback"] not in ("auto", "all", "split", "mp4", "hls"):
+        raise SystemExit("config.json の playback は auto / all / split / mp4 / hls のどれかにしてください")
     return cfg

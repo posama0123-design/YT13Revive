@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from . import net, pb, render
 from .config import PROJECT_DIR, SERVER_DIR
 from .innertube import CHANNEL_ID, VIDEO_ID, Innertube, MixedFeed
-from .playback import Playback, Unplayable
+from .playback import Playback, Unplayable, itag
 
 log = logging.getLogger("ytrelay")
 PROTOBUF = "application/x-protobuf"
@@ -30,6 +30,10 @@ HLS = "application/vnd.apple.mpegurl"
 DISCOVERY_ASK, DISCOVERY_ANSWER = b"YT13REVIVE?", b"YT13REVIVE!"
 IMAGE_HOSTS = (".ytimg.com", ".ggpht.com", ".googleusercontent.com")
 MAX_BODY = 4 * 1024 * 1024
+# 分離形式のURLに使う架空のホスト。アプリ内の通信なのでTweakがここへ転送し、ATSの影響を受けない
+FILE_HOST = "r1---yt13revive.googlevideo.com"
+VARIANTS = ("all", "split", "mp4", "hls")
+QUALITY = {144: "tiny", 240: "small", 360: "medium", 480: "large", 720: "hd720", 1080: "hd1080"}
 FEED_NAMES = {"FEwhat_to_watch": "home", "FEtrending": "trending"}
 
 
@@ -42,6 +46,31 @@ class Service:
         self.play = Playback(cfg)
         self.feeds = {"home": MixedFeed(self.yt, cfg["home_queries"]),
                       "trending": MixedFeed(self.yt, cfg["trending_queries"])}
+        self.choice, self.offered, self.choice_lock = 0, None, threading.Lock()
+
+    def variant(self, vid):
+        """今回アプリに渡す形式の組み合わせ。
+
+        前回の答えを受け取ったのに映像を取りに来ないまま同じ動画を開き直したら、
+        アプリがその組み合わせを使えなかったとみなして次を試す。
+        """
+        if self.cfg["playback"] != "auto":
+            return self.cfg["playback"]
+        with self.choice_lock:
+            now = time.time()
+            if self.offered and self.offered[0] == vid and now - self.offered[1] > 3:
+                self.choice = (self.choice + 1) % len(VARIANTS)
+                log.info("映像を取りに来なかったため、渡し方を %s に変えます", VARIANTS[self.choice])
+            if not self.offered or self.offered[0] != vid or now - self.offered[1] > 3:
+                self.offered = (vid, now)
+            return VARIANTS[self.choice]
+
+    def media_requested(self, kind):
+        with self.choice_lock:
+            if self.offered:
+                log.info("アプリが映像を取りに来ました: %s（渡し方 %s）", kind, self.cfg["playback"]
+                         if self.cfg["playback"] != "auto" else VARIANTS[self.choice])
+            self.offered = None
 
     # 続きを読むトークンは「種類|引数|YouTubeのトークン」。サーバー側に状態を持たない。
     @staticmethod
@@ -177,15 +206,23 @@ class Service:
         except Unplayable as e:
             log.warning("再生不可 %s: %s", vid, e)
             return render.player_error(self.yt.visitor, str(e))
-        mode = self.cfg["playback"]
+        live = bool(info.get("is_live"))
         has_hls, small = bool(self.play.video_formats(info)), self.play.mp4_format(info)
+        mode = "hls" if live else self.variant(vid)
+        if mode == "hls" and not has_hls:
+            mode = "all"
+        split = [self.split_entry(vid, f) for f in self.play.split_formats(vid)] \
+            if mode in ("all", "split") else []
         mp4 = None
-        if small and (mode != "hls" or not has_hls):
+        if small and mode != "hls":
             mp4 = {"url": "%s/play/%s/18.mp4" % (base, vid), "width": small.get("width") or 640,
                    "height": small.get("height") or 360,
                    "bitrate": int((small.get("tbr") or 500) * 1000)}
-        hls = "%s/hls/%s/master.m3u8" % (base, vid) if has_hls and (mode != "mp4" or not mp4) else ""
-        if not hls and not mp4:
+        hls = ""
+        if has_hls and (mode in ("all", "hls") or not (mp4 or split)):
+            hls = "%s/hls/%s/master.m3u8" % (base, vid)
+        log.info("%s に渡す形式: %s 分離%d MP4%d HLS%d", vid, mode, len(split), bool(mp4), bool(hls))
+        if not hls and not mp4 and not split:
             return render.player_error(self.yt.visitor, "この動画には4sで再生できる形式がありません")
         captions = []
         for lang, kind, tracks in self.play.captions(info) if self.cfg["captions"] else ():
@@ -198,8 +235,25 @@ class Service:
             "channel": info.get("channel") or info.get("uploader") or "",
             "channel_id": info.get("channel_id") or "",
             "description": info.get("description") or "", "views": info.get("view_count") or 0,
-            "live": bool(info.get("is_live")), "hls": hls, "mp4": mp4, "captions": captions,
+            "live": live, "hls": hls, "mp4": mp4, "split": split,
+            "captions": captions,
             "thumbs": [("https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid, 480, 360)]})
+
+    @staticmethod
+    def split_entry(vid, f):
+        number, video = itag(f["format_id"]), f.get("vcodec") != "none"
+        height = min(f["width"], f["height"]) if video else None
+        return {
+            "itag": number, "size": f["filesize"], "init": f["init"], "index": f["index"],
+            "modified": f["modified"], "bitrate": int((f.get("tbr") or 128) * 1000),
+            "url": "https://%s/videoplayback/%s/%s?itag=%d&source=youtube" % (
+                FILE_HOST, vid, f["format_id"], number),
+            "mime": '%s; codecs="%s"' % (("video/mp4", f["vcodec"]) if video else ("audio/mp4", f["acodec"])),
+            "width": f["width"] if video else None, "height": f["height"] if video else None,
+            "fps": int(round(f.get("fps") or 30)) if video else None,
+            "label": "%dp" % height if video else None,
+            "quality": next((QUALITY[h] for h in sorted(QUALITY, reverse=True) if height >= h), "tiny")
+            if video else "tiny"}
 
     def guide(self, req):
         return render.guide(self.yt.visitor)
@@ -265,15 +319,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD" and status != 204:
             self.wfile.write(body)
 
-    def stream(self, resp, ctype=None):
-        """上流の応答をためずに流す。"""
+    def stream(self, resp, ctype=None, whole=False):
+        """上流の応答をためずに流す。whole: 一部分の応答でも200として返す。"""
         with resp:
             size = resp.headers.get("Content-Length")
-            self.send_response(resp.status)
+            self.send_response(200 if whole else resp.status)
             self.send_header("Content-Type", ctype or resp.headers.get("Content-Type")
                              or "application/octet-stream")
             for k in ("Content-Range", "Accept-Ranges", "Cache-Control"):
-                if resp.headers.get(k):
+                if resp.headers.get(k) and not (whole and k == "Content-Range"):
                     self.send_header(k, resp.headers[k])
             if size:
                 self.send_header("Content-Length", size)
@@ -340,6 +394,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.match(r"^/hls/([\w-]{11})/([\w.-]+)\.m3u8$", path)
         if m:
             vid, name = m.groups()
+            self.service.media_requested("HLS")
             text = play.master(vid) if name == "master" else play.media(vid, name)
             return self.send(text, ctype=HLS, headers={"Cache-Control": "no-cache"})
         m = re.match(r"^/seg/([\w-]{11})/([\w.-]+)/(\d+)\.(ts|aac)$", path)
@@ -353,11 +408,19 @@ class Handler(BaseHTTPRequestHandler):
                                "audio/aac" if m.group(2) == "aac" else "video/MP2T")
         m = re.match(r"^/play/([\w-]{11})/18\.mp4$", path)
         if m:
-            return self.stream(play.mp4(m.group(1), self.headers.get("Range")), "video/mp4")
+            self.service.media_requested("MP4")
+            return self.stream(play.file(m.group(1), "18", self.headers.get("Range")), "video/mp4")
         if path == "/ping":
             return self.send(DISCOVERY_ANSWER, ctype="text/plain")
         if path == "/log":   # Tweakからの診断情報
             log.info("[iPhone] %s", body.decode("utf-8", "replace")[:4000].replace("\n", " / "))
+            return self.send(status=204)
+        if path == "/diag":   # Tweakが調べたアプリ内部の情報
+            folder = os.path.join(SERVER_DIR, "dump")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "app_info.txt"), "wb") as f:
+                f.write(body)
+            log.info("[iPhone] アプリの内部情報を server/dump/app_info.txt に保存しました")
             return self.send(status=204)
         if path == "/repo":
             return self.send(status=301, headers={"Location": "/repo/"})
@@ -374,6 +437,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.cfg["dump"]:
                 self.dump(name, body, answer)
             return self.send(answer)
+        if host == FILE_HOST:
+            return self.split_file(path, query)
         url = "https://%s%s%s" % (host, quote(path, safe="/%:=@,;+~!*'()"), "?" + query if query else "")
         if host.endswith(IMAGE_HOSTS):
             return self.stream(net.open_url(url))
@@ -391,6 +456,18 @@ class Handler(BaseHTTPRequestHandler):
         if host.endswith(".googleapis.com") and path.startswith("/deviceregistration/"):
             return self.register_device(url, body)
         self.send(status=204)   # 統計や広告の通信は、成功したことにして終わらせる
+
+    def split_file(self, path, query):
+        m = re.match(r"^/videoplayback/([\w-]{11})/(\d+(?:-\d+)?)$", path)
+        if not m:
+            return self.send(b"", 404, "text/plain")
+        self.service.media_requested("分離形式 " + m.group(2))
+        # 範囲はRangeヘッダーのほか、YouTube独自の ?range=0-99 でも指定される
+        asked = parse_qs(query).get("range", [""])[0]
+        by_query = bool(re.match(r"^\d+-\d*$", asked))
+        wanted = "bytes=" + asked if by_query else self.headers.get("Range")
+        self.stream(self.service.play.file(m.group(1), m.group(2), wanted),
+                    "audio/mp4" if itag(m.group(2)) in (139, 140) else "video/mp4", by_query)
 
     def register_device(self, url, body):
         """端末登録はGoogleにそのまま取り次ぎ、断られたら仮の登録情報を返す。"""

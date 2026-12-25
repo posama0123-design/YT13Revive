@@ -62,7 +62,7 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 | --- | --- | --- |
 | `max_height` | `720` | 画質の上限 |
 | `start_height` | `360` | 再生を始めるときの画質 |
-| `playback` | `"hls"` | 再生できないときは `"mp4"`（360p固定）を試す |
+| `playback` | `"auto"` | 動画の渡し方。再生できないまま開き直すと次の方法に切り替わる。固定するなら `all` `split` `mp4` `hls` |
 | `feed_card` | `"context"` | ホームが空に見えるときは `"compact"` を試す |
 | `home_queries` | 音楽など6語 | ホームは、これらの語の「今週の人気動画」を混ぜて作る |
 | `subscriptions` | なし | 登録チャンネル欄に出す `@ハンドル` かチャンネルID |
@@ -80,6 +80,7 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 | 「中継サーバーが見つかりません」 | iPhoneのSafariで `http://PCのアドレス:8013/` を開く。開けなければファイアウォールか、Wi-Fiの端末間通信の制限が原因。Windowsの「許可されたアプリ」でPythonが拒否されていないかも見る |
 | サーバーの画面に `[iPhone] 起動: ...` が出ない | Tweakが読み込まれていない。Cydiaでインストール済みか確認し、Respringする |
 | 以前は再生できた動画が止まる | `update.bat` を実行する。YouTubeの変更に追従するyt-dlpを更新し、全機能を診断する |
+| 「ストリームがありません」と出る | 同じ動画を4回まで開き直す。そのたびに渡し方が変わる。サーバーの画面に「アプリが映像を取りに来ました」と出れば成功 |
 | 画面の一部が出ない、アプリが落ちる | `dump` を `true` にして再現し、サーバーの画面の記録と `server/dump` を調べる |
 
 `python server/check.py` は、アプリと同じ形の要求で全機能を診断します。iPhoneは要りません。

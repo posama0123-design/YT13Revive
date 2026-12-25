@@ -20,7 +20,7 @@
 #import <unistd.h>
 
 #define YR_PORT 8013
-#define YR_VERSION "1.0.0"
+#define YR_VERSION "1.0.1"
 static NSString *const YRAddressKey = @"YT13Revive_ServerAddress";
 static NSString *const YRErrorDomain = @"YT13Revive";
 
@@ -285,18 +285,79 @@ static void YRForgetServer(void) {
     }
 }
 
-static void YRLog(NSString *text) {
-    NSLog(@"[YT13Revive] %@", text);
+static void YRSend(NSString *path, NSString *text) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *address = YRServer();
         int fd = address ? YRConnect(address, 1500) : -1;
         if (fd < 0)
             return;
-        YRExchange(fd, @"POST", @"/log", address, @{ @"Content-Type": @"text/plain" },
+        YRExchange(fd, @"POST", path, address, @{ @"Content-Type": @"text/plain" },
                    [text dataUsingEncoding:NSUTF8StringEncoding],
                    ^(NSInteger status, NSDictionary *headers) {}, ^(NSData *data) {});
         close(fd);
     });
+}
+
+static void YRLog(NSString *text) {
+    NSLog(@"[YT13Revive] %@", text);
+    YRSend(@"/log", text);
+}
+
+#pragma mark - アプリの内部情報
+
+/// アプリが読む応答の定義（項目名と番号）。サーバーが作る応答をiOS版に正確に合わせるために使う。
+static void YRDescribeMessage(NSString *name, NSMutableString *out) {
+    Class message = NSClassFromString(name);
+    if (![message respondsToSelector:NSSelectorFromString(@"descriptor")])
+        return;
+    [out appendFormat:@"\nmessage %@\n", name];
+    @try {
+        for (id field in [[message valueForKey:@"descriptor"] valueForKey:@"fields"])
+            [out appendFormat:@"  %@ = %@ (type %@)\n", [field valueForKey:@"name"],
+                [field valueForKey:@"number"], [field valueForKey:@"dataType"]];
+    } @catch (NSException *exception) {
+        [out appendFormat:@"  読めません: %@\n", exception.reason];
+    }
+}
+
+/// 再生に関わるクラスのメソッド名を集める。クラス名を見るだけで、呼び出しはしない。
+static void YRDescribePlayer(NSMutableString *out) {
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    for (unsigned int i = 0; i < count; i++) {
+        NSString *name = @(class_getName(classes[i]));
+        if (!([name hasPrefix:@"ML"] || [name hasPrefix:@"HAM"]))
+            continue;
+        BOOL wanted = NO;
+        for (NSString *word in @[ @"Stream", @"Player", @"Format", @"Loader" ])
+            wanted = wanted || [name rangeOfString:word].location != NSNotFound;
+        if (!wanted)
+            continue;
+        [out appendFormat:@"\nclass %@ : %s\n", name,
+            class_getSuperclass(classes[i]) ? class_getName(class_getSuperclass(classes[i])) : "-"];
+        for (int isClass = 0; isClass < 2; isClass++) {
+            unsigned int methods = 0;
+            Method *list = class_copyMethodList(isClass ? object_getClass(classes[i]) : classes[i], &methods);
+            for (unsigned int j = 0; j < methods; j++)
+                [out appendFormat:@"  %@%s %s\n", isClass ? @"+" : @"-", sel_getName(method_getName(list[j])),
+                    method_getTypeEncoding(list[j]) ?: ""];
+            free(list);
+        }
+    }
+    free(classes);
+}
+
+static void YRReportApp(void) {
+    NSMutableString *out = [NSMutableString string];
+    for (NSString *name in @[ @"YTIPlayerResponse", @"YTIStreamingData", @"YTIFormatStream", @"YTIRange",
+                              @"YTIPlayabilityStatus", @"YTIVideoDetails", @"YTIPlayerConfig",
+                              @"YTIBrowseResponse", @"YTISearchResponse", @"YTIWatchNextResponse",
+                              @"YTIGuideResponse", @"YTIVideoWithContextRenderer", @"YTICompactVideoRenderer",
+                              @"YTIChannelRenderer", @"YTIPlaylistRenderer", @"YTISlimVideoMetadataRenderer",
+                              @"YTISlimOwnerRenderer", @"YTICommentRenderer", @"YTICaptionTrack" ])
+        YRDescribeMessage(name, out);
+    YRDescribePlayer(out);
+    YRSend(@"/diag", out);
 }
 
 #pragma mark - 通信の差し替え
@@ -618,6 +679,10 @@ __attribute__((constructor)) static void YRStart(void) {
                              queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             [YRGesture install];
         }];
+
+        // 起動直後の負荷を避けて、少し後に送る
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC),
+                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ @autoreleasepool { YRReportApp(); } });
 
         // 不具合の切り分けに使う情報をPC側のログに残す
         NSMutableArray *present = [NSMutableArray array];

@@ -170,6 +170,27 @@ def mp4():
     return headers["Content-Range"]
 
 
+def split(vid):
+    def run():
+        page = api("player", (2, vid))
+        found = [pb.dec(v) for v in pb.dec(pb.get(page, 4)).get(3, [])]
+        assert len(found) >= 2, "分離形式が %d 個しかない" % len(found)
+        names = []
+        for f in found:
+            url, size = "/relay/" + pb.text(f, 2).split("://")[1], pb.get(f, 12)
+            start, end = pb.get(f, 10, 3), pb.get(f, 10, 4)
+            assert pb.get(f, 9, 4) == start - 1, "初期化部分と索引が隣り合っていない"
+            status, _, body = http(url, headers={"Range": "bytes=%d-%d" % (start, end)})
+            assert status == 206 and len(body) == end - start + 1 and body[4:8] == b"sidx", "索引が不正"
+            status, _, body = http(url + "&range=0-%d" % (start - 1))
+            assert status == 200 and len(body) == start and body[4:8] == b"ftyp", "初期化部分が不正"
+            status, headers, body = http(url, headers={"Range": "bytes=%d-%d" % (size - 100, size - 1)})
+            assert status == 206 and len(body) == 100, "終端が読めない"
+            names.append(pb.text(f, 26) or "音声")
+        return " ".join(names)
+    return run
+
+
 def captions():
     page = api("player", (2, VIDEO))
     tracks = everything(whole(page), 51621377)
@@ -207,14 +228,14 @@ def others():
 CHECKS = [("ホーム", home), ("急上昇", trending), ("検索", search), ("チャンネル", channel),
           ("再生リスト", playlist), ("再生ページ", watch), ("連続再生", queue),
           ("動画(3分)", play(VIDEO)), ("動画(2時間)", play("7YWHzylOdxI")), ("MP4", mp4),
-          ("字幕", captions), ("下部タブ", guide), ("リンク", resolve), ("その他", others)]
+          ("分離(3分)", split(VIDEO)), ("分離(2時間)", split("7YWHzylOdxI")), ("字幕", captions), ("下部タブ", guide), ("リンク", resolve), ("その他", others)]
 
 
 def main():
     global base
     sys.stdout.reconfigure(encoding="utf-8")
     logging.disable(logging.CRITICAL)
-    server = make_server(config.load(), "127.0.0.1", 0)
+    server = make_server(dict(config.load(), playback="all"), "127.0.0.1", 0)
     base = "http://127.0.0.1:%d" % server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 

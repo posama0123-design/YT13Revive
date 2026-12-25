@@ -2,6 +2,7 @@
 import io
 import os
 import socket
+import struct
 import sys
 import tarfile
 import tempfile
@@ -10,6 +11,7 @@ import types
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, "server"), os.path.join(ROOT, "repo")]
@@ -22,9 +24,9 @@ except ImportError:   # この中のテストでは動画の取り出しを使�
 
 import build_repo  # noqa: E402
 from ytrelay import config, pb, render  # noqa: E402
-from ytrelay.app import make_server  # noqa: E402
+from ytrelay.app import Service, make_server  # noqa: E402
 from ytrelay.innertube import items_of, last_token  # noqa: E402
-from ytrelay.playback import Playback, Unplayable, is_media_host  # noqa: E402
+from ytrelay.playback import Playback, is_media_host, mp4_ranges  # noqa: E402
 
 VIDEO = {"type": "video", "id": "dQw4w9WgXcQ", "title": "題名", "thumbs": [("https://i/x.jpg", 1, 1)],
          "channel": "人", "channel_id": "UC" + "a" * 22, "avatar": [], "published": "1 日前",
@@ -84,7 +86,12 @@ class Rendering(unittest.TestCase):
         page = pb.dec(render.player("v", {
             "id": VIDEO["id"], "title": "t", "seconds": 9, "channel": "c", "channel_id": "u",
             "description": "", "views": 1, "live": False, "thumbs": [], "hls": "http://h/m.m3u8",
-            "mp4": None, "captions": []}))
+            "mp4": None, "captions": [], "split": [{
+                "itag": 134, "url": "https://h/v", "mime": "m", "bitrate": 5, "width": 640, "height": 360,
+                "init": (0, 9), "index": (10, 19), "modified": 7, "size": 100, "quality": "medium",
+                "fps": 30, "label": "360p"}]}))
+        self.assertEqual((pb.get(page, 4, 3, 1), pb.get(page, 4, 3, 10, 3), pb.get(page, 4, 3, 10, 4)),
+                         (134, 10, 19))
         self.assertEqual(pb.get(page, 2, 1), 0)
         self.assertEqual(pb.text(page, 4, 5), "http://h/m.m3u8")
         self.assertIsNone(pb.get(page, 4, 2))
@@ -104,6 +111,28 @@ class Formats(unittest.TestCase):
         audio = [{"format_id": i, "vcodec": "none", "protocol": "m3u8_native", "language_preference": p}
                  for i, p in (("234-0", -1), ("234-1", 10), ("233-1", 10))]
         self.assertEqual(Playback(dict(config.DEFAULTS)).audio_format({"formats": audio})["format_id"], "234-1")
+
+    def test_mp4_ranges(self):
+        def box(kind, size):
+            return struct.pack(">I4s", size, kind) + bytes(size - 8)
+        head = box(b"ftyp", 28) + box(b"moov", 100) + box(b"sidx", 60)
+        self.assertEqual(mp4_ranges(head[:140]), ((0, 127), (128, 187)))   # 索引の途中で切れていてもよい
+        with self.assertRaises(ValueError):
+            mp4_ranges(box(b"ftyp", 28) + box(b"mdat", 50))
+
+    def test_auto_tries_the_next_variant_until_media_is_requested(self):
+        service = Service(dict(config.DEFAULTS))
+        with mock.patch("ytrelay.app.time.time") as clock:
+            clock.return_value = 100
+            self.assertEqual(service.variant("a"), "all")
+            clock.return_value = 101                       # 直後の重複した要求では変えない
+            self.assertEqual(service.variant("a"), "all")
+            clock.return_value = 110
+            self.assertEqual(service.variant("a"), "split")
+            self.assertEqual(service.variant("b"), "split")   # 別の動画を開いただけでは変えない
+            service.media_requested("x")
+            clock.return_value = 200
+            self.assertEqual(service.variant("b"), "split")   # 成功した渡し方を使い続ける
 
     def test_media_hosts(self):
         self.assertTrue(is_media_host("https://rr1---sn.googlevideo.com/x"))

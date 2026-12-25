@@ -1,7 +1,7 @@
 {
   "hl": "ja",
   "gl": "JP",
-  "playback": "hls",
+  "playback": "auto",
   "max_height": 720,
   "start_height": 360,
   "feed_card": "context",

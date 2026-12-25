@@ -5,10 +5,13 @@ YouTubeのHLSは MPEG-TS(H.264) + AAC なので、iOS 9のAVPlayerがそのま�
 """
 import base64
 import logging
+import re
 import shutil
+import struct
 import threading
 import time
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlsplit
 
 import yt_dlp
@@ -16,6 +19,7 @@ import yt_dlp
 from . import net
 
 TTL = 4 * 3600
+log = logging.getLogger("ytrelay")
 
 
 class Unplayable(Exception):
@@ -33,11 +37,32 @@ def is_media_host(url):
     return parts.scheme == "https" and (parts.hostname or "").endswith(".googlevideo.com")
 
 
+def itag(fid):
+    """吹き替えのある動画では形式名が "140-1" のようになる。"""
+    return int(fid.split("-")[0])
+
+
+def mp4_ranges(head):
+    """分割MP4の先頭から、初期化部分と索引(sidx)の位置を求める。"""
+    pos, init_end = 0, None
+    while pos + 8 <= len(head):
+        size, kind = struct.unpack(">I4s", head[pos:pos + 8])
+        if kind == b"moov":
+            init_end = pos + size - 1
+        elif kind == b"sidx" and init_end is not None:
+            return (0, init_end), (pos, pos + size - 1)
+        if size < 8:
+            break
+        pos += size
+    raise ValueError("分割MP4の索引が見つかりません")
+
+
 class Playback:
     def __init__(self, cfg):
         self.cfg = cfg
         self._videos, self._segments, self._locks = {}, {}, {}
         self._guard = threading.Lock()
+        self._pool = ThreadPoolExecutor(8)
 
     def _lock_for(self, key):
         with self._guard:
@@ -85,10 +110,7 @@ class Playback:
         best = {}
         for f in info.get("formats") or []:
             q = _quality(f)
-            if not str(f.get("protocol", "")).startswith("m3u8") or \
-                    not str(f.get("vcodec")).startswith("avc1") or not q or q > self.cfg["max_height"]:
-                continue
-            if (f.get("fps") or 0) > 31 and q > 480:   # A5は720p60を処理しきれない
+            if not str(f.get("protocol", "")).startswith("m3u8") or not self._fits(f):
                 continue
             if q not in best or (f.get("tbr") or 0) > (best[q].get("tbr") or 0):
                 best[q] = f
@@ -98,6 +120,47 @@ class Playback:
             order.remove(start)
             order.insert(0, start)
         return [best[q] for q in order]
+
+    def _fits(self, f):
+        q = _quality(f)
+        if not str(f.get("vcodec")).startswith("avc1") or not 0 < q <= self.cfg["max_height"]:
+            return False
+        return (f.get("fps") or 0) <= 31 or q <= 480   # A5は720p60を処理しきれない
+
+    def split_formats(self, vid):
+        """映像だけ・音声だけのMP4。2018年当時のYouTubeがアプリに渡していた形。"""
+        info = self.info(vid)
+        if "_split" in info:
+            return info["_split"]
+        files = [f for f in info.get("formats") or []
+                 if str(f.get("container")).endswith("_dash") and f.get("filesize")
+                 and "drc" not in f["format_id"]]
+        videos = {}
+        for f in files:
+            if self._fits(f) and f.get("acodec") == "none":
+                videos.setdefault(_quality(f), f)
+        audio = max((f for f in files if f.get("vcodec") == "none" and itag(f["format_id"]) == 140),
+                    default=None, key=lambda f: f.get("language_preference") or -1)
+        out = []
+        if videos and audio:
+            chosen = [videos[q] for q in sorted(videos)] + [audio]
+            heads = [self._pool.submit(self._head, vid, f["format_id"]) for f in chosen]
+            for f, head in zip(chosen, heads):
+                try:
+                    init, index = mp4_ranges(head.result())
+                except (ValueError, OSError) as e:
+                    log.warning("%s の形式 %s は使えません: %s", vid, f["format_id"], e)
+                    continue
+                stamp = re.search(r"[?&]lmt=(\d+)", f["url"])
+                out.append(dict(f, init=init, index=index, modified=int(stamp.group(1)) if stamp else None))
+            if not out or out[-1]["format_id"] != audio["format_id"] or len(out) < 2:
+                out = []   # 映像と音声が揃わなければ使えない
+        info["_split"] = out
+        return out
+
+    def _head(self, vid, fid):
+        with self.file(vid, fid, "bytes=0-2047") as r:
+            return r.read()
 
     def audio_format(self, info):
         """音声だけのHLS。吹き替えがある動画では元の言語を選ぶ。"""
@@ -195,13 +258,13 @@ class Playback:
             raise Unplayable("許可されていない宛先です")
         return net.open_url(url)
 
-    def mp4(self, vid, byte_range):
-        """360pのMP4。このURLは発行から数秒間は403になるので、少し待って試し直す。"""
+    def file(self, vid, fid, byte_range):
+        """MP4ファイル。このURLは発行から数秒間は403になるので、少し待って試し直す。"""
         headers = {"Range": byte_range} if byte_range else {}
         started = time.time()
-        for wait in (1, 2, 3, None):
+        for wait in (0.5, 1, 1.5, 3, None):
             # 最後の1回は、期限切れとみなしてURLを取り直す
-            url = self._format_url(vid, "18", started if wait is None else None)
+            url = self._format_url(vid, fid, started if wait is None else None)
             try:
                 return net.open_url(url, headers=headers)
             except urllib.error.HTTPError as e:

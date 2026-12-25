@@ -291,15 +291,27 @@ def player_error(visitor, reason):
     return enc((1, context(visitor)), (2, enc((1, 1), (2, reason))))
 
 
+def _split_format(f):
+    """映像だけ、または音声だけのファイル1つ分。"""
+    def span(pair):   # 1と2は旧、3と4は新しい位置の番号。どちらを読む版でも通るよう両方入れる
+        return enc((1, pair[0]), (2, pair[1]), (3, pair[0]), (4, pair[1]))
+    video = f["height"] is not None
+    return enc((1, f["itag"]), (2, f["url"]), (5, f["mime"]), (6, f["bitrate"]), (7, f["width"]),
+               (8, f["height"]), (9, span(f["init"])), (10, span(f["index"])), (11, f["modified"]),
+               (12, f["size"]), (16, f["quality"]), (25, f["fps"]), (26, f["label"]),
+               (27, 1 if video else None), (31, f["bitrate"]))
+
+
 def player(visitor, p):
-    """p: id,title,seconds,channel,channel_id,description,views,live,thumbs,hls,mp4,captions"""
+    """p: id,title,seconds,channel,channel_id,description,views,live,thumbs,hls,mp4,split,captions"""
     formats = None
     if p["mp4"]:
         m = p["mp4"]
         formats = enc((1, 18), (2, m["url"]), (5, 'video/mp4; codecs="avc1.42001E, mp4a.40.2"'),
                       (6, m["bitrate"]), (7, m["width"]), (8, m["height"]), (16, "medium"),
                       (26, "360p"), (31, 360))
-    streaming = enc((1, 14400), (2, formats), (5, p["hls"] or None))
+    streaming = enc((1, 14400), (2, formats), *[(3, _split_format(f)) for f in p["split"]],
+                    (5, p["hls"] or None))
     captions = None
     if p["captions"]:
         tracks = [(1, enc((1, c["url"]), (2, runs(c["name"])), (3, c["vss"]), (4, c["lang"]),
