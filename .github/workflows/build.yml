@@ -52,7 +52,7 @@ jobs:
       - name: Build the packages
         run: |
           mkdir debs
-          for project in tweak discord; do
+          for project in tweak discord twitter; do
             make -C "$project" package FINALPACKAGE=1
             cp "$project"/packages/*.deb debs/
           done

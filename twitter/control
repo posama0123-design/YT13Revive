@@ -1,0 +1,11 @@
+Package: com.yt13revive.twitter
+Name: Twitter 9 Revive
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Lets the last official Twitter app for iOS 9 connect to X again (beta).
+ Adds the ISRG Root X1 certificate inside the app and replaces outdated certificate pinning.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Tweaks
+Depends: mobilesubstrate, firmware (>= 9.0), firmware (<< 11.0)
+Conflicts: com.nyathea.legacypatcher

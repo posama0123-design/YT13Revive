@@ -1,0 +1,185 @@
+// Twitter 9 Revive: iOS 9で動く最後の公式Twitterアプリを、今のX（旧Twitter）のサーバーにつながるようにする。
+//
+// つながらなくなった理由は2つある。
+//   1. Xのサーバー証明書の大元(ISRG Root X1)を、iOS 9が知らない
+//   2. アプリが、昔の証明書だけを受け付けるように作られている（証明書の固定）
+// 1は、正規のISRG Root X1をこのアプリの中でだけ信頼に加えて直す。
+// 2は、iOSの通常の証明書検査に通った接続だけを認める形に置き換える。偽のサーバーは今までどおり拒否される。
+//
+// アプリはXへ直接HTTPSで接続し、PCは経由しない。
+// 記録には、パスワード、トークン、本文、ヘッダーを含めない。
+
+#define DR_NAME "Twitter"
+#define DR_VERSION "0.1.0"
+#import "../common/RemoteLog.h"
+#import <Security/Security.h>
+#import "ISRGRootX1.h"
+
+// CydiaSubstrate
+extern void MSHookFunction(void *symbol, void *replacement, void **original);
+
+#pragma mark - 証明書
+
+static NSArray *TWExtraRoots(void) {
+    static NSArray *roots;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSData *data = [NSData dataWithBytes:ISRGRootX1 length:sizeof(ISRGRootX1)];
+        SecCertificateRef root = SecCertificateCreateWithData(NULL, (__bridge CFDataRef)data);
+        roots = root ? @[ (__bridge_transfer id)root ] : @[];
+    });
+    return roots;
+}
+
+static OSStatus (*TWOriginalCreate)(CFTypeRef, CFTypeRef, SecTrustRef *);
+static OSStatus TWCreate(CFTypeRef certificates, CFTypeRef policies, SecTrustRef *trust) {
+    OSStatus status = TWOriginalCreate(certificates, policies, trust);
+    if (status == errSecSuccess && trust && *trust && TWExtraRoots().count) {
+        // 追加した証明書だけでなく、iOSに元からある証明書も引き続き使う
+        SecTrustSetAnchorCertificates(*trust, (__bridge CFArrayRef)TWExtraRoots());
+        SecTrustSetAnchorCertificatesOnly(*trust, false);
+    }
+    return status;
+}
+
+/// iOSの通常の検査（発行元、期限、ホスト名）に通るか
+static BOOL TWIsValid(SecTrustRef trust) {
+    SecTrustResultType result = kSecTrustResultInvalid;
+    return trust && SecTrustEvaluate(trust, &result) == errSecSuccess
+        && (result == kSecTrustResultUnspecified || result == kSecTrustResultProceed);
+}
+
+static BOOL TWIsPinned(id self, SEL _cmd, SecTrustRef trust) {
+    BOOL valid = TWIsValid(trust);
+    if (!valid)
+        DRLog(@"証明書の検査に通らない接続を拒否しました");
+    return valid;
+}
+
+#pragma mark - 通信の記録
+
+/// 失敗した応答から、理由の番号と短い説明だけを取り出す
+static NSString *TWReason(NSData *body) {
+    id json = body.length ? [NSJSONSerialization JSONObjectWithData:body options:0 error:NULL] : nil;
+    if (![json isKindOfClass:[NSDictionary class]])
+        return body.length ? @"(JSONではない応答)" : @"";
+    NSMutableArray *out = [NSMutableArray array];
+    id errors = json[@"errors"] ?: @[ json ];
+    for (id error in [errors isKindOfClass:[NSArray class]] ? errors : @[])
+        if ([error isKindOfClass:[NSDictionary class]])
+            [out addObject:[NSString stringWithFormat:@"%@ %@", error[@"code"] ?: @"-", error[@"message"] ?: @""]];
+    return [out componentsJoinedByString:@" / "];
+}
+
+static NSInteger TWStatus(NSURLSessionTask *task) {
+    return [task.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
+}
+
+static void TWFinished(NSURLSessionTask *task, NSError *error, NSData *body) {
+    NSURL *url = task.originalRequest.URL;
+    NSInteger status = TWStatus(task);
+    NSString *what = [NSString stringWithFormat:@"%@ %@%@", task.originalRequest.HTTPMethod, url.host, url.path];
+    BOOL login = [url.path rangeOfString:@"auth"].location != NSNotFound
+        || [url.path rangeOfString:@"onboarding"].location != NSNotFound
+        || [url.path rangeOfString:@"guest"].location != NSNotFound;
+    if (error && error.code != NSURLErrorCancelled)
+        DRLog(@"通信エラー %@: %ld %@", what, (long)error.code, error.localizedDescription);
+    else if (status >= 400)
+        DRLog(@"%@ -> %ld %@", what, (long)status, TWReason(body));
+    else if (login && !error)
+        DRLog(@"%@ -> %ld", what, (long)status);
+}
+
+static char TWBodyKey;
+
+/// 通信の結果を受け取るクラスに記録を差し込む。クラスごとに1回だけ行う
+static void TWObserve(id delegate) {
+    static NSMutableSet *done;
+    Class owner = object_getClass(delegate);
+    if (!owner)
+        return;
+    @synchronized ([DRGesture class]) {
+        if (!done)
+            done = [NSMutableSet set];
+        if ([done containsObject:NSStringFromClass(owner)])
+            return;
+        [done addObject:NSStringFromClass(owner)];
+    }
+
+    SEL data = @selector(URLSession:dataTask:didReceiveData:);
+    Method method = class_getInstanceMethod(owner, data);
+    if (method) {
+        void (*original)(id, SEL, id, id, id) = (void *)method_getImplementation(method);
+        IMP replacement = imp_implementationWithBlock(^(id self, NSURLSession *session, NSURLSessionDataTask *task, NSData *chunk) {
+            if (TWStatus(task) >= 400) {   // 成功した応答には触れない
+                NSMutableData *body = objc_getAssociatedObject(task, &TWBodyKey);
+                if (!body) {
+                    body = [NSMutableData data];
+                    objc_setAssociatedObject(task, &TWBodyKey, body, OBJC_ASSOCIATION_RETAIN);
+                }
+                if (body.length < 16 * 1024)
+                    [body appendData:chunk];
+            }
+            original(self, data, session, task, chunk);
+        });
+        if (!class_addMethod(owner, data, replacement, method_getTypeEncoding(method)))
+            method_setImplementation(method, replacement);
+    }
+
+    SEL complete = @selector(URLSession:task:didCompleteWithError:);
+    method = class_getInstanceMethod(owner, complete);
+    if (method) {
+        void (*original)(id, SEL, id, id, id) = (void *)method_getImplementation(method);
+        IMP replacement = imp_implementationWithBlock(^(id self, NSURLSession *session, NSURLSessionTask *task, NSError *error) {
+            TWFinished(task, error, objc_getAssociatedObject(task, &TWBodyKey));
+            original(self, complete, session, task, error);
+        });
+        if (!class_addMethod(owner, complete, replacement, method_getTypeEncoding(method)))
+            method_setImplementation(method, replacement);
+    }
+    DRLog(@"通信の記録を開始: %@ data=%d", NSStringFromClass(owner), class_getInstanceMethod(owner, data) != NULL);
+}
+
+static id (*TWOriginalSession)(id, SEL, id, id, id);
+static id TWSession(id self, SEL _cmd, NSURLSessionConfiguration *config, id delegate, NSOperationQueue *queue) {
+    if (delegate)
+        TWObserve(delegate);
+    return TWOriginalSession(self, _cmd, config, delegate, queue);
+}
+
+#pragma mark - 画像の表示
+
+/// 今のXは画像のURLを pic.x.com と書くが、古いアプリは pic.twitter.com しか画像として扱わない
+static void TWFixPictureURL(NSString *name) {
+    Class owner = NSClassFromString(@"TFSTwitterEntityMedia");
+    SEL selector = NSSelectorFromString(name);
+    Method method = owner ? class_getInstanceMethod(owner, selector) : NULL;
+    if (!method)
+        return;
+    id (*original)(id, SEL) = (void *)method_getImplementation(method);
+    IMP replacement = imp_implementationWithBlock(^id(id self) {
+        NSString *text = original(self, selector);
+        return [text isKindOfClass:[NSString class]]
+            ? [text stringByReplacingOccurrencesOfString:@"pic.x.com" withString:@"pic.twitter.com"] : text;
+    });
+    if (!class_addMethod(owner, selector, replacement, method_getTypeEncoding(method)))
+        method_setImplementation(method, replacement);
+}
+
+#pragma mark - 開始
+
+__attribute__((constructor)) static void TWStart(void) {
+    @autoreleasepool {
+        MSHookFunction((void *)SecTrustCreateWithCertificates, (void *)TWCreate, (void **)&TWOriginalCreate);
+
+        IMP unused = NULL;
+        DRReplace(NSClassFromString(@"TNUTLSTrustEvaluator"), @"_isPinnedCertificateChain:", (IMP)TWIsPinned, &unused);
+        DRReplace(object_getClass([NSURLSession class]), @"sessionWithConfiguration:delegate:delegateQueue:",
+                  (IMP)TWSession, (IMP *)&TWOriginalSession);
+        for (NSString *name in @[ @"displayURL", @"originalDisplayURL", @"accessibilityText" ])
+            TWFixPictureURL(name);
+
+        DRLog(@"追加した証明書 %lu 個", (unsigned long)TWExtraRoots().count);
+        DRBegin();
+    }
+}

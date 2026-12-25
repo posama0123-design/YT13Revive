@@ -16,6 +16,8 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`tweak/`**: iPhoneに入れる脱獄アプリ（Tweak）。YouTubeアプリの中だけで動き、通信の宛先をPCに変えます。PCは同じWi-Fiの中から自動で探します。
 - **`server/`**: PCで動かす中継サーバー（Python）。動画は変換せずに流すので、PCの負荷はわずかです。
 - **`discord/`**: Discord用のTweak（試験版）。PCは使いません。
+- **`twitter/`**: Twitter用のTweak（試験版）。PCは使いません。
+- **`common/`**: DiscordとTwitterのTweakで共用する、記録と画面表示。
 - **`repo/`**: Cydiaのリポジトリを作るスクリプト。GitHubに送ると自動でビルドと公開が行われます。
 
 YouTubeアプリ本体は含みません。App Storeの「購入済み」から、旧バージョンとしてインストールしてください。
@@ -83,6 +85,18 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 > [!CAUTION]
 > Discordは、改造したアプリの使用を規約で禁じています。アカウントが停止される可能性があるので、なくなっても困らないアカウントで試してください。
 
+## Twitter（試験版）
+
+「Twitter 9 Revive」（`twitter/`）は、iOS 9で動く最後の公式Twitterアプリを、今のX（旧Twitter）につながるようにします。**実機での動作は未確認です。**
+
+- iOS 9が知らない正規のルート証明書（ISRG Root X1）を、Twitterアプリの中でだけ信頼に加えます。
+- アプリに組み込まれた古い証明書の固定を、iOSの通常の証明書検査に置き換えます。検査に通らない接続は拒否します。
+- アプリはXへ直接HTTPSで接続します。パスワードも投稿もPCを通りません。
+- 不具合の記録の扱いはDiscordと同じです。
+
+> [!CAUTION]
+> 改造したアプリの使用で、アカウントが制限または凍結される可能性があります。なくなっても困らないアカウントで試してください。
+
 ## 自分のリポジトリで公開する場合
 
 フォークして手を加えるときは、リポジトリの **Settings → Pages → Source** を **GitHub Actions** にします。`main` に送るたびにdebのビルドと公開が自動で行われます。公開先のURLは `server/config.json` の `repo_url` に書きます。書き方は `server/config.example.json` を参照してください。
@@ -109,6 +123,7 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 
 - [ErikaXGH/YoutubeLocalProxy-Improved](https://github.com/ErikaXGH/YoutubeLocalProxy-Improved)（MIT）: 旧アプリのprotobufの定義と、画面ごとの挙動の記録
 - [PoomSmart/YouTubeLegacy](https://github.com/PoomSmart/YouTubeLegacy)（MIT）: iOS版の内部構造と再生の差し替え方
+- [TwitterLegacyPatcher](https://github.com/pawchive/twitterlegacypatcher): 古いTwitterが動かない原因の情報（コードは使っていません）
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): 動画URLの取り出し
 
 YouTubeおよびGoogleとは関係のない非公式のプロジェクトです。YouTubeの利用規約は各自で確認してください。ライセンスは [MIT](LICENSE) です。
