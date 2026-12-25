@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<title>Retro OS 3</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="phone">
+  <div id="screen">
+    <div id="home">
+      <div id="pages"></div>
+      <div id="dots"></div>
+      <div id="dock"></div>
+    </div>
+    <div id="app"></div>
+    <div id="lock">
+      <div class="glass top"><div id="lock-time"></div><div id="lock-date"></div></div>
+      <div class="glass bottom"><div id="slider"><span id="slide-text">スライドでロック解除</span><div id="knob"></div></div></div>
+    </div>
+    <div id="status"><span id="carrier"></span><span id="clock"></span><span id="battery"></span></div>
+    <div id="alert"></div>
+    <div id="boot"><div class="ring"></div><p>Retro OS 3</p></div>
+  </div>
+  <button id="home-button" type="button" aria-label="ホームボタン"><i></i></button>
+</div>
+<script src="icons.js"></script>
+<script src="os.js"></script>
+<script src="apps.js"></script>
+<script>OS.start();</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+Package: com.yt13revive.retro3
+Name: Retro OS 3
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Relive the iPhone OS 3 era on iOS 9: lock screen, glossy icons and working built-in apps (beta).
+ An unofficial recreation with original artwork. Not affiliated with Apple.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Entertainment
+Depends: mobilesubstrate, firmware (>= 9.0), firmware (<< 11.0)
