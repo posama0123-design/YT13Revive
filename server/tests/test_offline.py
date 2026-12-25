@@ -167,7 +167,9 @@ class Http(unittest.TestCase):
         status, body = self.get("/relay/youtubei.googleapis.com/youtubei/v1/guide?key=x", b"")
         items = pb.dec(body)[4]
         self.assertEqual(status, 200)
-        self.assertEqual(len(pb.dec(pb.dec(items[1])[117866661][0])[1]), 4)
+        tabs = pb.dec(pb.dec(items[1])[117866661][0])[1]
+        icons = [pb.get(pb.dec(t), 117501096, 5, 1) for t in tabs]
+        self.assertEqual(icons, [65, 67, 66, 68])   # iOS版のホーム・急上昇・登録チャンネル・ライブラリ
 
     def test_is_not_an_open_proxy(self):
         self.assertEqual(self.get("/relay/example.com/secret"), (204, b""))
