@@ -231,7 +231,9 @@ static NSString *YRDiscover(void) {
         struct sockaddr_in from = {0};
         socklen_t size = sizeof(from);
         ssize_t n = recvfrom(fd, answer, sizeof(answer) - 1, 0, (struct sockaddr *)&from, &size);
-        int port = n > 11 && strncmp(answer, "YT13REVIVE!", 11) == 0 ? atoi(answer + 11) : 0;
+        // iOS 9.3 SDKにmemcmpの定義がなく、strncmpは最適化でそれに置き換わるため、NSStringで比べる
+        NSString *reply = n > 0 ? [NSString stringWithUTF8String:answer] : nil;
+        int port = [reply hasPrefix:@"YT13REVIVE!"] ? [reply substringFromIndex:11].intValue : 0;
         char text[INET_ADDRSTRLEN];
         if (port > 0 && port < 65536 && inet_ntop(AF_INET, &from.sin_addr, text, sizeof(text)))
             result = [NSString stringWithFormat:@"%s:%d", text, port];
