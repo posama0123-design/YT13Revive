@@ -11,6 +11,9 @@ var Art = (function () {
   function handset(g, s) { g.save(); g.scale(s, s); g.beginPath(); g.moveTo(5.2, 3.6); g.lineTo(8.4, 3); g.lineTo(10.4, 8); g.lineTo(8, 9.9); g.bezierCurveTo(9.4, 12.8, 11.2, 14.6, 14.1, 16); g.lineTo(16, 13.6); g.lineTo(21, 15.6); g.lineTo(20.4, 18.8); g.bezierCurveTo(20, 20.4, 19, 21, 17.6, 21); g.bezierCurveTo(9.8, 20.6, 3.4, 14.2, 3, 6.4); g.bezierCurveTo(3, 5, 3.6, 4, 5.2, 3.6); g.closePath(); g.fill(); g.restore(); }
   var GREEN = ["#8ee06f", "#1f9a16"], BLUE = ["#7cc0f7", "#1b62c9"], GRAY = ["#d5d9de", "#7b838d"], DARK = ["#5a5e66", "#121417"], WHITE = ["#ffffff", "#d9dde2"];
 
+  // 絵の中で小さく使う音符
+  function note(g, c) { line(g, [23, 40, 23, 17, 39, 13, 39, 36], c, 4); line(g, [23, 22, 39, 18], c, 5); g.fillStyle = c; g.save(); g.translate(19, 41); g.scale(1.25, 1); circle(g, 0, 0, 5); g.restore(); g.fill(); g.save(); g.translate(35, 37); g.scale(1.25, 1); circle(g, 0, 0, 5); g.restore(); g.fill(); }
+
   // それぞれのアイコンの絵。57×57の中に描く。最後の false は、上からのツヤをかけない印
   var DRAW = {
     phone: [GREEN, function (g) { g.fillStyle = "#fff"; g.translate(6, 6); handset(g, 1.88); }],
@@ -33,12 +36,27 @@ var Art = (function () {
     music: [["#c79cf0", "#6a21b0"], function (g) { circle(g, 28.5, 28.5, 19.5); g.strokeStyle = "#fff"; g.lineWidth = 3.4; g.stroke(); line(g, [25, 37, 25, 20, 37, 17, 37, 34], "#fff", 3); circle(g, 22, 37, 3.8); g.fillStyle = "#fff"; g.fill(); circle(g, 34, 34, 3.8); g.fill(); }],
     compass: [["#3f444b", "#0c0d0f"], function (g) { circle(g, 28.5, 28.5, 22); g.strokeStyle = "#cfd3d8"; g.lineWidth = 2; g.stroke(); text(g, "N", 28.5, 13, 9, "#fff"); g.translate(28.5, 30); g.rotate(.6); g.fillStyle = "#e23b2e"; g.beginPath(); g.moveTo(0, -15); g.lineTo(4.5, 0); g.lineTo(-4.5, 0); g.fill(); g.fillStyle = "#eee"; g.beginPath(); g.moveTo(0, 15); g.lineTo(4.5, 0); g.lineTo(-4.5, 0); g.fill(); }],
     contacts: [["#c99a63", "#7c5026"], function (g) { round(g, 12, 6, 36, 45, 3); g.fillStyle = "#f7f2e6"; g.fill(); circle(g, 30, 22, 7.5); g.fillStyle = "#8f959c"; g.fill(); g.beginPath(); g.arc(30, 44, 13, Math.PI, 0); g.fill(); [13, 22, 31, 40].forEach(function (y, i) { g.fillStyle = ["#e2574c", "#f0a52b", "#5aa84a", "#4a86cf"][i]; g.fillRect(48, y - 3, 5, 7); }); }],
+    music6: [["#ffb75e", "#e2620c"], function (g) { note(g, "#fff"); }],
+    reminders: [["#fdfdfb", "#dcdcd4"], function (g) { g.fillStyle = fill(g, "#56595f", "#2b2d31", 12); g.fillRect(0, 0, 57, 11); [19, 31, 43].forEach(function (y, i) { round(g, 8, y - 4, 9, 9, 2); g.strokeStyle = "#7c8188"; g.lineWidth = 1.4; g.stroke(); if (i < 2) line(g, [10, y, 12.5, y + 3, 18, y - 5], "#1f7fe0", 2.2); line(g, [23, y + 1, 49 - i * 6, y + 1], "#8d9299", 2.2); }); }, false],
+    games: [["#3d3a36", "#0f0e0d"], function (g) { [["#f2b01e", 18, 18], ["#d8372b", 39, 18], ["#3f9ae0", 18, 39], ["#5fb23a", 39, 39]].forEach(function (c) { round(g, c[1] - 9, c[2] - 9, 18, 18, 4); g.fillStyle = fill(g, "#fff", c[0], c[2] + 4); g.fill(); g.strokeStyle = "#d9b873"; g.lineWidth = 1; g.stroke(); }); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(15, 13); g.lineTo(23, 18); g.lineTo(15, 23); g.fill(); circle(g, 39, 18, 4); g.fill(); g.fillRect(14, 35, 8, 8); line(g, [35, 35, 43, 43], "#fff", 2.6); line(g, [43, 35, 35, 43], "#fff", 2.6); }],
+    pass: [["#3a3d42", "#0e0f11"], function (g) { [["#3f9ae0", 10], ["#5fb23a", 19], ["#f0a52b", 28], ["#efeae0", 37]].forEach(function (c) { round(g, 8, c[1], 41, 34, 3); g.fillStyle = fill(g, "#fff", c[0], c[1] + 9); g.fill(); g.fillStyle = c[0]; g.fillRect(8, c[1] + 4, 41, 30); }); g.fillStyle = "#1a1b1e"; g.fillRect(0, 50, 57, 7); }],
+    face: [["#f3f4f6", "#aab0b8"], function (g) { round(g, 8, 17, 28, 24, 5); g.fillStyle = fill(g, "#7be05a", "#219a16", 48); g.fill(); g.beginPath(); g.moveTo(38, 26); g.lineTo(49, 18); g.lineTo(49, 40); g.lineTo(38, 32); g.fill(); }],
+    movies: [["#6cc4f0", "#1565ad"], function (g) { round(g, 8, 22, 41, 25, 3); g.fillStyle = "#1b1d20"; g.fill(); g.save(); g.translate(8, 20); g.rotate(-.18); g.fillStyle = "#f4f4f4"; g.fillRect(0, -7, 41, 8); g.fillStyle = "#1b1d20"; [3, 14, 25, 36].forEach(function (x) { g.beginPath(); g.moveTo(x, -7); g.lineTo(x + 5, -7); g.lineTo(x + 1, 1); g.lineTo(x - 4, 1); g.fill(); }); g.restore(); [30, 37].forEach(function (y) { line(g, [14, y, 42, y], "#8a8f96", 1.6); }); }],
     netphone: [["#5fbf8c", "#1d6a45"], function (g) { round(g, 9, 30, 39, 18, 5); g.fillStyle = "#eef1ef"; g.fill(); for (var i = 0; i < 8; i++) { round(g, 15 + (i % 4) * 7.6, 34 + (i >> 2) * 6, 4.6, 3.6, 1); g.fillStyle = "#1d5f3d"; g.fill(); } g.strokeStyle = "#eef1ef"; g.lineWidth = 5.6; g.beginPath(); g.arc(28.5, 31, 17, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); round(g, 7, 20, 11, 7, 2.5); g.fillStyle = "#eef1ef"; g.fill(); round(g, 39, 20, 11, 7, 2.5); g.fill(); }],
     midnight: [["#3b2b08", "#0b0700"], function (g) { g.fillStyle = "rgba(255,182,61,.45)"; g.beginPath(); g.moveTo(28.5, 52); g.lineTo(8, 9); g.lineTo(49, 9); g.fill(); g.fillStyle = "#f1efe6"; g.beginPath(); g.arc(28.5, 21, 8.5, Math.PI, 0); g.lineTo(37, 38); g.lineTo(34, 35); g.lineTo(31, 38); g.lineTo(28.5, 35); g.lineTo(26, 38); g.lineTo(23, 35); g.lineTo(20, 38); g.fill(); g.fillStyle = "#0b0700"; circle(g, 25.5, 21, 1.7); g.fill(); circle(g, 31.5, 21, 1.7); g.fill(); circle(g, 28.5, 27, 1.8); g.fill(); }],
     record: [["#4a4b50", "#141416"], function (g) { round(g, 16, 6, 25, 45, 5); g.strokeStyle = "#f2f2f7"; g.lineWidth = 2.6; g.stroke(); circle(g, 28.5, 28.5, 8.4); g.fillStyle = "#ff3b30"; g.fill(); }],
     talk: [["#9aa7e6", "#4754a8"], function (g) { g.fillStyle = "#fff"; round(g, 8, 13, 33, 21, 8); g.fill(); g.beginPath(); g.moveTo(15, 32); g.lineTo(13, 42); g.lineTo(26, 33); g.fill(); round(g, 25, 27, 24, 16, 7); g.fillStyle = "#dfe3fb"; g.fill(); g.beginPath(); g.moveTo(43, 41); g.lineTo(46, 49); g.lineTo(34, 42); g.fill(); }],
     bird: [["#a9e1f9", "#2a9fd6"], function (g) { g.fillStyle = "#fff"; circle(g, 27, 32, 12.5); g.fill(); circle(g, 38, 21, 7.6); g.fill(); g.beginPath(); g.moveTo(44, 19); g.lineTo(52, 22); g.lineTo(44, 25); g.fill(); g.beginPath(); g.moveTo(6, 22); g.quadraticCurveTo(14, 46, 34, 40); g.lineTo(27, 22); g.quadraticCurveTo(16, 30, 6, 22); g.fill(); circle(g, 39.5, 19.5, 1.5); g.fillStyle = "#2a6f97"; g.fill(); }]
   };
+
+  /// フォルダ: 中のアイコンを小さく並べる
+  A.folder = function (names) {
+    var c = canvas(57, 57, 2), g = c.g; round(g, 1, 1, 55, 55, 10); g.fillStyle = fill(g, "rgba(170,178,188,.55)", "rgba(60,66,74,.65)"); g.fill(); g.strokeStyle = "rgba(235,240,245,.85)"; g.lineWidth = 1.6; g.stroke();
+    names.slice(0, 9).forEach(function (n, i) { g.drawImage(A.icon(n), 7.5 + (i % 3) * 14.8, 7.5 + Math.floor(i / 3) * 14.8, 12.4, 12.4); }); return c.el;
+  };
+  /// 更新画面などで使う、番号つきのしるし
+  A.mark = function (n) { var c = canvas(64, 64, 2), g = c.g; round(g, 1, 1, 62, 62, 12); g.fillStyle = fill(g, "#6a7280", "#1c2026", 64); g.fill(); round(g, 13, 13, 38, 38, 9); g.strokeStyle = "#e8eaed"; g.lineWidth = 4; g.stroke(); text(g, String(n), 32, 33, 24, "#e8eaed"); return c.el; };
+  A.camera = function () { var c = canvas(30, 26, 2), g = c.g; round(g, 1, 5, 28, 19, 3); g.fillStyle = "#c9ccd0"; g.fill(); g.fillRect(10, 1, 10, 6); circle(g, 15, 14.5, 6.4); g.fillStyle = "#33363a"; g.fill(); circle(g, 15, 14.5, 3.6); g.fillStyle = "#c9ccd0"; g.fill(); return c.el; };
 
   A.icon = function (name) {
     var c = canvas(57, 57, 2), g = c.g, d = DRAW[name];
@@ -82,7 +100,7 @@ var Art = (function () {
   };
 
   // 壁紙。乱数の種を固定して、いつも同じ絵になるようにする
-  A.walls = ["しずく", "夕焼け", "夜の街", "草原", "青い光", "木目"];
+  A.walls = ["しずく", "夕焼け", "夜の街", "草原", "青い光", "木目", "さざ波"];
   A.wall = function (n, w, h) {
     var c = canvas(320, 480, w / 320), g = c.g, seed = n * 977 + 13, i, x, y, r; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; } if (h) c.el.height = h;
     if (h) g.scale(w / 320, w / 320);
@@ -91,6 +109,7 @@ var Art = (function () {
     else if (n === 2) { g.fillStyle = fill(g, "#050917", "#26305c", 480); g.fillRect(0, 0, 320, 480); for (i = 0; i < 90; i++) { circle(g, rnd() * 320, rnd() * 260, rnd() * 1.1); g.fillStyle = "rgba(255,255,255,.7)"; g.fill(); } for (var k = 0; k < 2; k++) for (x = -8; x < 320; x += 26 + rnd() * 18) { r = (k ? 90 : 170) + rnd() * 120; g.fillStyle = k ? "#0a0d1c" : "#161c3a"; var bw = 28 + rnd() * 24; g.fillRect(x, 480 - r, bw, r); for (y = 488 - r; y < 474; y += 9) for (i = 4; i < bw - 5; i += 7) if (rnd() < .33) { g.fillStyle = rnd() < .8 ? "#ffd98a" : "#9fd6ff"; g.fillRect(x + i, y, 3, 4); } } }
     else if (n === 3) { g.fillStyle = fill(g, "#4d9be0", "#d9effb", 300); g.fillRect(0, 0, 320, 480); for (i = 0; i < 26; i++) { circle(g, 40 + rnd() * 250, 90 + rnd() * 70, 10 + rnd() * 22); g.fillStyle = "rgba(255,255,255,.5)"; g.fill(); } g.fillStyle = fill(g, "#7cc04a", "#2f7a1e", 480); g.beginPath(); g.moveTo(0, 300); g.quadraticCurveTo(120, 230, 320, 310); g.lineTo(320, 480); g.lineTo(0, 480); g.fill(); for (i = 0; i < 420; i++) { x = rnd() * 320; y = 330 + rnd() * 150; line(g, [x, y, x + (rnd() - .5) * 5, y - 6 - rnd() * 10], rnd() < .5 ? "rgba(190,230,120,.5)" : "rgba(30,90,20,.45)", 1); } }
     else if (n === 4) { g.fillStyle = fill(g, "#0a1a3d", "#03060f", 480); g.fillRect(0, 0, 320, 480); for (i = 0; i < 9; i++) { g.strokeStyle = "rgba(" + (60 + i * 14) + "," + (140 + i * 10) + ",255,.2)"; g.lineWidth = 5 + rnd() * 12; g.beginPath(); y = 160 + i * 20; g.moveTo(-10, y + rnd() * 60); g.bezierCurveTo(90, y - 150, 210, y + 190, 330, y - 60 + rnd() * 80); g.stroke(); } }
+    else if (n === 6) { g.fillStyle = fill(g, "#a9bccb", "#3e6079", 480); g.fillRect(0, 0, 320, 480); [[110, 170, 1], [255, 330, .75], [60, 410, .6], [270, 60, .5]].forEach(function (p) { for (i = 0; i < 26; i++) { r = 6 + i * 9 * p[2]; var f = 1 - i / 27; g.save(); g.translate(p[0], p[1]); g.scale(1, .62); circle(g, 0, 0, r); g.restore(); g.strokeStyle = i % 2 ? "rgba(255,255,255," + .5 * f + ")" : "rgba(18,46,68," + .42 * f + ")"; g.lineWidth = 3.4 * p[2]; g.stroke(); } }); }
     else { g.fillStyle = "#8a5a2e"; g.fillRect(0, 0, 320, 480); for (i = 0; i < 170; i++) { x = rnd() * 320; g.strokeStyle = rnd() < .5 ? "rgba(60,32,10,.22)" : "rgba(210,150,90,.18)"; g.lineWidth = .6 + rnd() * 2.6; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd() * 16 - 8, 160, x + rnd() * 16 - 8, 320, x + rnd() * 8 - 4, 480); g.stroke(); } [80, 160, 240].forEach(function (v) { line(g, [v, 0, v, 480], "rgba(30,14,2,.6)", 2); }); }
     return c.el;
   };

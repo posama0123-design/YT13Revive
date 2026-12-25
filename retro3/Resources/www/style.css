@@ -128,3 +128,61 @@ button, input, textarea, select { font-family: inherit; }
 
 /* Safari */
 .web .nav { height: 60px; } .web .nav h1 { left: 6px; right: 6px; font-size: 12px; line-height: 20px; color: #3b4a5f; text-shadow: 0 1px 0 rgba(255,255,255,.5); } .web .nav input { position: absolute; left: 7px; top: 22px; width: 306px; height: 31px; padding: 0 10px; font-size: 15px; border: 1px solid #45566d; border-radius: 6px; -webkit-appearance: none; outline: 0; } .web .hole { position: absolute; left: 0; top: 60px; width: 320px; height: 356px; background: #7f8894; color: #fff; text-align: center; padding: 60px 24px; line-height: 1.7; } .web .bar { position: absolute; left: 0; bottom: 0; width: 320px; height: 44px; background: linear-gradient(#b8c7da 0, #8099b9 49%, #6d88ad 50%, #6b86ab 100%); border-top: 1px solid #2d3642; } .web .bar div { float: left; width: 25%; text-align: center; font-size: 22px; font-weight: bold; line-height: 43px; color: #fff; text-shadow: 0 -1px 0 rgba(0,0,0,.4); }
+
+/* 共通で増えた部品 */
+.badge { position: absolute; right: 2px; top: -7px; min-width: 22px; height: 22px; padding: 0 5px; font: bold 13px/18px Helvetica, Arial, sans-serif; color: #fff; text-align: center; border: 2px solid #fff; border-radius: 11px; background: linear-gradient(#f77 0, #d9150c 50%, #c00700 100%); box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+#progress { position: absolute; left: 60px; top: 330px; width: 200px; height: 10px; border: 1px solid #aab; border-radius: 6px; overflow: hidden; display: none; } #progress i { display: block; width: 0; height: 100%; background: linear-gradient(#fff, #9aa0a8); }
+#folder, #center, #veil, #switcher, #lock-camera { display: none; }
+.linen { background-color: #34373c; }
+
+/* ================ OS 6 ================ */
+.v6 .ring:after { content: "6"; }
+.v6 #home { background-size: 320px 480px; }
+.v6 #status { background: rgba(0,0,0,.5); } .v6 #status.solid { background: rgba(0,0,0,.5); } .v6 #status.light { color: #fff; text-shadow: 0 -1px 0 rgba(0,0,0,.4); background: linear-gradient(#8296b0, #5f7793); }
+.v6 .icon b { text-shadow: 0 1px 2px #000, 0 0 3px rgba(0,0,0,.7); }
+.v6 #dock { background: none; border: 0; }
+.v6 #dock:before { content: ""; position: absolute; left: 0; top: 30px; width: 320px; height: 62px; background: linear-gradient(rgba(255,255,255,.25), rgba(255,255,255,.55) 80%, rgba(255,255,255,.75)); border-top: 1px solid rgba(255,255,255,.5); -webkit-clip-path: polygon(6% 0, 94% 0, 100% 78%, 100% 100%, 0 100%, 0 78%); clip-path: polygon(6% 0, 94% 0, 100% 78%, 100% 100%, 0 100%, 0 78%); }
+.v6 #dock .icon canvas { -webkit-box-reflect: below -3px linear-gradient(transparent 72%, rgba(0,0,0,.38)); } .v6 #dock .icon b { position: relative; }
+.v6 #found div { background: rgba(236,239,243,.95); }
+.v6 .nav { background: linear-gradient(#b4c2d4, #8ba0bb 50%, #6f87a8); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.v6 .nav .btn, .v6 .nav .back:before { background: linear-gradient(#8fa5c0, #5f7ea5 50%, #4a6990); } .v6 .nav .back:before { background: linear-gradient(135deg, #8fa5c0, #5f7ea5 50%, #4a6990); }
+.v6 .memo .nav { background: linear-gradient(#b48a5f, #7f5733 60%, #6b4524); } .v6 .memo .nav .btn, .v6 .memo .nav .back:before { background: linear-gradient(#b08a60, #74502e); }
+.v6 .web .bar { background: linear-gradient(#b4c2d4, #6f87a8); }
+.v6 .toggle { width: 77px; height: 27px; border-radius: 14px; border-color: #8d9096; } .v6 .toggle i { -webkit-transform: translateX(-50px); transform: translateX(-50px); } .v6 .toggle.on i { -webkit-transform: none; transform: none; }
+.v6 .toggle em { width: 62px; padding-right: 10px; background: linear-gradient(#1f74de, #5ba3f2); } .v6 .toggle s { left: 64px; width: 63px; padding-left: 12px; } .v6 .toggle u { left: 50px; top: -1px; width: 27px; height: 27px; border-radius: 14px; background: linear-gradient(#d3d3d3, #fff); z-index: 1; box-shadow: 0 0 2px rgba(0,0,0,.5); }
+.v6 .big { background: linear-gradient(#a9aeb5, #5c636c); } .v6 .big.green { background: linear-gradient(#83cf74, #2a8f18); } .v6 .big.red { background: linear-gradient(#ea7d79, #b3140e); }
+.v6 .linen, .v6 #center, .v6 #switcher, .v6 #folder .tray { background-color: #3c3f45; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0, rgba(255,255,255,.035) 1px, transparent 1px, transparent 3px), repeating-linear-gradient(-45deg, rgba(0,0,0,.13) 0, rgba(0,0,0,.13) 1px, transparent 1px, transparent 3px); }
+
+/* ロック画面のカメラ */
+.v6 #slider { width: 226px; left: 14px; } .v6 #slide-text { font-size: 14px; left: 70px; }
+.v6 #lock-camera { display: block; position: absolute; right: 14px; top: 22px; width: 56px; height: 52px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: linear-gradient(rgba(0,0,0,.85), rgba(40,42,46,.7)); } #lock-camera canvas { position: absolute; left: 13px; top: 13px; width: 30px; height: 26px; }
+
+/* フォルダ */
+.folder-icon { border-radius: 10px; }
+.v6 #folder { position: absolute; left: 0; top: 0; width: 320px; height: 480px; z-index: 12; background: rgba(0,0,0,.45); } .v6 #folder.on { display: block; }
+#folder .tray { position: absolute; left: 0; width: 320px; border-top: 1px solid #14161a; border-bottom: 1px solid #7b7f86; box-shadow: inset 0 6px 12px rgba(0,0,0,.6), inset 0 -4px 10px rgba(0,0,0,.4); -webkit-animation: tray .28s ease-out; animation: tray .28s ease-out; }
+@-webkit-keyframes tray { from { -webkit-transform: scaleY(.05); opacity: .3; } to { -webkit-transform: none; opacity: 1; } } @keyframes tray { from { transform: scaleY(.05); opacity: .3; } to { transform: none; opacity: 1; } }
+#folder .tray h2 { margin: 12px 14px 0; font-size: 18px; color: #fff; text-shadow: 0 -1px 0 #000; } #folder .tray .icon { margin-top: 26px; }
+#folder .point { position: absolute; width: 0; height: 0; border: 11px solid transparent; border-bottom-color: #3c3f45; border-top: 0; }
+
+/* 通知センター */
+.v6 #center { display: block; position: absolute; left: 0; top: -480px; width: 320px; height: 480px; z-index: 35; padding-top: 20px; box-shadow: 0 3px 12px rgba(0,0,0,.8); } #center.slide { transition: -webkit-transform .3s ease-out; transition: transform .3s ease-out; }
+#notices { height: 432px; overflow: auto; -webkit-overflow-scrolling: touch; } .grip { height: 28px; } .grip i { display: block; width: 36px; height: 9px; margin: 8px auto; border-radius: 5px; background: linear-gradient(#1c1e22, #63676e); }
+.notice-head { height: 30px; padding: 0 10px; font: bold 15px/30px Helvetica, "Hiragino Kaku Gothic ProN", sans-serif; color: #fff; text-shadow: 0 -1px 0 #000; background: linear-gradient(rgba(110,116,125,.9), rgba(60,64,71,.9)); border-top: 1px solid #83888f; border-bottom: 1px solid #1c1e22; } .notice-head canvas { width: 20px; height: 20px; vertical-align: -5px; margin-right: 8px; }
+.notice { position: relative; min-height: 40px; padding: 10px 12px; font-size: 14px; line-height: 20px; color: #fff; border-bottom: 1px solid rgba(0,0,0,.4); } .notice.down { background: rgba(255,255,255,.15); } .notice small { color: #b9bec6; margin-left: 8px; }
+.notice.sky-row { height: 62px; } .notice.sky-row canvas { position: absolute; left: 12px; top: 12px; width: 38px; height: 38px; } .notice.sky-row b { position: absolute; left: 62px; top: 9px; font-size: 16px; } .notice.sky-row small { position: absolute; left: 62px; top: 31px; margin: 0; } .notice.sky-row span { position: absolute; right: 14px; top: 14px; font: 32px/34px "Helvetica Neue", Helvetica, sans-serif; }
+
+/* アプリの切り替え */
+.v6 #switcher { position: absolute; left: 0; bottom: 0; width: 320px; height: 92px; z-index: 8; overflow: hidden; box-shadow: inset 0 8px 14px rgba(0,0,0,.7); } .v6.switching #switcher { display: block; }
+#switcher .icon { top: 8px; } #switcher .none { padding-top: 34px; text-align: center; color: #b9bec6; font-size: 14px; } #switcher .kill { position: absolute; left: -1px; top: -6px; width: 22px; height: 22px; border-radius: 11px; border: 2px solid #fff; background: linear-gradient(#f77, #c00700); color: #fff; font: bold 18px/16px Helvetica, sans-serif; }
+.v6 #home, .v6 #status { z-index: 9; } .v6 #status { z-index: 40; transition: -webkit-transform .3s; transition: transform .3s; }
+.v6.switching #home { -webkit-transform: translateY(-92px); transform: translateY(-92px); } .v6.switching #home.away { opacity: 0; } .v6.switching #app.open, .v6.switching #status { -webkit-transform: translateY(-92px); transform: translateY(-92px); }
+.v6.switching #veil { display: block; position: absolute; left: 0; top: 0; width: 320px; height: 388px; z-index: 41; background: rgba(0,0,0,.25); }
+
+/* リマインダー */
+.remind .nav { background: linear-gradient(#5b5e64, #33353a 60%, #26282c); } .remind .nav .btn { border-color: #15171a; background: linear-gradient(#777b82, #3b3e44); }
+.remind .body { background: #f8f7f2; } .remind .row { height: 46px; line-height: 46px; padding-left: 58px; font-size: 17px; border-bottom: 1px solid #cfd8dd; } .remind .body:before { content: ""; position: absolute; left: 46px; top: 0; bottom: 0; border-left: 1px solid #dfa9a0; }
+.remind .box-mark { position: absolute; left: 13px; top: 12px; width: 21px; height: 21px; border: 1px solid #8f959b; border-radius: 3px; background: linear-gradient(#fff, #e9ebee); font: bold 24px/18px "Marker Felt", sans-serif; color: #26282c; text-align: center; } .remind .done { color: #9a9a9a; text-decoration: line-through; } .remind .empty { padding: 60px 30px; text-align: center; color: #8a8f95; line-height: 1.7; }
+
+/* 更新の説明 */
+.update { position: relative; padding: 14px 14px 14px 92px; min-height: 92px; } .update canvas { position: absolute; left: 14px; top: 14px; width: 64px; height: 64px; } .update b { display: block; font-size: 17px; } .update p { margin-top: 4px; font-size: 13px; line-height: 1.55; color: #444; }

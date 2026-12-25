@@ -105,6 +105,7 @@
   };
   OS.apps.weather = { name: "天気", icon: "weather", bar: "solid", open: function () {
     var p = OS.pane("sky", null); p.body.className += " sky";
+    OS.areas = AREAS;
     function show(i) {
       OS.save("area", i); p.body.innerHTML = ""; var h = new Date().getHours(), c = el("div", "card" + (h < 6 || h >= 18 ? " night" : ""), null, p.body), now, days; el("h2", "", AREAS[i][0], c); now = el("div", "now", "読み込み中…", c); days = el("div", "days", null, c); el("div", "credit", "出典: 気象庁ホームページ", c);
       OS.button(p.body, "info", "◀  地域を選ぶ  ▶", function () { choose(); });
@@ -139,9 +140,35 @@
     draw();
   } };
 
+  // ---------------------------------------------------------------- リマインダー（OS 6から）
+  OS.apps.reminders = { name: "リマインダー", icon: "reminders", open: function () {
+    function draw() {
+      var list = OS.load("todo", []), p = OS.pane("remind", "リマインダー", list.some(function (x) { return x.done; }) ? { text: "整理", go: function () { OS.save("todo", list.filter(function (x) { return !x.done; })); draw(); } } : null, { text: "+", cls: "plus", go: function () { OS.alert("新規リマインダー", "", [{ text: "キャンセル" }, { text: "追加", go: function (t) { if (t.trim()) { list.push({ text: t.trim().slice(0, 40), done: false }); OS.save("todo", list); draw(); } } }], ""); } });
+      if (!list.length) el("div", "empty", "＋を押すと、やることを追加できます。終わったら四角を押して印を付けます。", p.body);
+      list.forEach(function (x) { var r = OS.button(p.body, "row" + (x.done ? " done" : ""), x.text, function () { x.done = !x.done; OS.save("todo", list); OS.sound("tick"); draw(); }); el("div", "box-mark", x.done ? "✓" : "", r); });
+    }
+    draw();
+  } };
+
+  // ---------------------------------------------------------------- 通知センターの中身（OS 6）
+  function today() { var n = new Date(); return n.getFullYear() + "-" + two(n.getMonth() + 1) + "-" + two(n.getDate()); }
+  OS.notices = function (box, open) {
+    box.innerHTML = "";
+    function head(id) { var h = el("div", "notice-head", null, box); h.appendChild(OS.icon(id)); h.appendChild(document.createTextNode(OS.title(id))); }
+    var i = OS.load("area", 2), w = OS.button(box, "notice sky-row", "", function () { open("weather"); }), b = el("b", "", AREAS[i][0], w), s = el("small", "", "読み込み中…", w), x = new XMLHttpRequest(); b.title = "";
+    x.open("GET", "https://www.jma.go.jp/bosai/forecast/data/forecast/" + AREAS[i][1] + ".json"); x.timeout = 12000; x.onerror = x.ontimeout = function () { s.textContent = "インターネットにつながりません"; };
+    x.onload = function () { try { var f = OS.forecast(JSON.parse(x.responseText)), d = f.days[0], hot = d.high || (f.days[1] || {}).high; s.textContent = f.text.slice(0, 15); w.appendChild(Art.sky(d.code)); if (hot) el("span", "", hot + "°", w); } catch (e) { s.textContent = "予報を読めませんでした"; } }; x.send();
+    var events = OS.load("events", {})[today()] || [], todo = OS.load("todo", []).filter(function (t) { return !t.done; });
+    if (events.length) { head("calendar"); events.forEach(function (t) { var r = OS.button(box, "notice", t, function () { open("calendar"); }); el("small", "", "今日", r); }); }
+    if (todo.length) { head("reminders"); todo.slice(0, 6).forEach(function (t) { OS.button(box, "notice", t.text, function () { open("reminders"); }); }); }
+    if (!events.length && !todo.length) el("div", "notice", "新しい通知はありません", box).style.textAlign = "center";
+  };
+  OS.badges.reminders = function () { return OS.load("todo", []).filter(function (t) { return !t.done; }).length; };
+  OS.badges.settings = function () { return OS.version === 3 ? 1 : 0; };   // OS 6への更新があることを知らせる
+
   // ---------------------------------------------------------------- 写真（壁紙）
   function walls(back) { var p = OS.pane("", "壁紙", back); el("div", "grid", null, p.body); Art.walls.forEach(function (n, i) { var c = Art.wall(i, 150, 150); p.body.firstChild.appendChild(c); OS.tap(c, function () { photo(i, back); }); }); }
-  function photo(i, back) { var p = OS.pane("photo", Art.walls[i], { text: "壁紙", back: true, go: function () { walls(back); } }, { text: "設定", go: function () { OS.save("wall", i); OS.wallpaper(); OS.alert("壁紙", "ロック画面の壁紙にしました"); } }); p.style.top = 0; p.style.height = "480px"; p.nav.style.top = "20px"; p.insertBefore(Art.wall(i, 640), p.firstChild); p.body.style.display = "none"; }
+  function photo(i, back) { var p = OS.pane("photo", Art.walls[i], { text: "壁紙", back: true, go: function () { walls(back); } }, { text: "設定", go: function () { OS.save("wall", i); OS.wallpaper(); OS.alert("壁紙", OS.version === 6 ? "ロック画面とホーム画面の\n壁紙にしました" : "ロック画面の壁紙にしました"); } }); p.style.top = 0; p.style.height = "480px"; p.nav.style.top = "20px"; p.insertBefore(Art.wall(i, 640), p.firstChild); p.body.style.display = "none"; }
   OS.apps.photos = { name: "写真", icon: "photos", open: function () { walls(null); } };
 
   // ---------------------------------------------------------------- 設定
@@ -150,15 +177,23 @@
     function top() {
       var p = OS.pane("", "設定"); p.body.className += " stripe";
       OS.group(p.body, [{ text: "機内モード", toggle: "plane", first: false, go: OS.status }, { text: "Wi-Fi", value: OS.load("plane", false) ? "オフ" : "接続中" }], null, "機内モードは表示だけで、通信は切れません。");
-      OS.group(p.body, [{ text: "サウンド", toggle: "sound", first: true }, { text: "壁紙", more: true, value: Art.walls[OS.load("wall", 0)], go: function () { walls(back); } }, { text: "バッテリー残量(%)", toggle: "percent", first: false, go: OS.status }]);
-      OS.group(p.body, [{ text: "一般", more: true, go: general }]);
-      if (OS.native) OS.group(p.body, [{ text: "Retro OS 3を終了", go: function () { OS.alert("終了しますか？", "iOS 9のホーム画面に戻ります。", [{ text: "キャンセル" }, { text: "終了", go: function () { OS.call("quit"); } }]); } }], null, "ホームボタンを素早く2回押しても、iOS 9に戻れます。");
+      OS.group(p.body, [{ text: "サウンド", toggle: "sound", first: true }, { text: "壁紙", more: true, value: Art.walls[OS.wall()], go: function () { walls(back); } }, { text: "バッテリー残量(%)", toggle: "percent", first: false, go: OS.status }]);
+      OS.group(p.body, [{ text: "一般", more: true, value: OS.version === 3 ? "更新あり" : undefined, go: general }]);
+      if (OS.native) OS.group(p.body, [{ text: "Retro OSを終了", go: function () { OS.alert("終了しますか？", "iOS 9のホーム画面に戻ります。", [{ text: "キャンセル" }, { text: "終了", go: function () { OS.call("quit"); } }]); } }], null, "ホームボタンを素早く2回押しても、iOS 9に戻れます。");
     }
     function general() {
       var p = OS.pane("", "一般", back); p.body.className += " stripe";
-      OS.group(p.body, [{ text: "バージョン", value: "0.1.1" }, { text: "内蔵アプリ", value: Object.keys(OS.apps).filter(function (k) { return !OS.apps[k].other; }).length }, { text: "メモ", value: OS.load("memos", []).length + "件" }], "情報", "iPhone OS 3の時代を懐かしむために作った非公式の作品です。Appleとは関係ありません。");
-      OS.group(p.body, [{ text: "ホーム画面の配置をリセット", go: function () { OS.save("order", null); location.reload(); } }]);
+      OS.group(p.body, [{ text: "バージョン", value: OS.version === 6 ? "6.0" : "3.1" }, { text: "アプリ版", value: "0.2.0" }, { text: "内蔵アプリ", value: OS.shown().filter(function (k) { return !OS.apps[k].other; }).length }, { text: "メモ", value: OS.load("memos", []).length + "件" }], "情報", "昔のiPhoneを懐かしむために作った非公式の作品です。Appleとは関係ありません。");
+      OS.group(p.body, [{ text: "ソフトウェア・アップデート", more: true, value: OS.version === 3 ? "1" : undefined, go: update }]);
+      OS.group(p.body, [{ text: "ホーム画面の配置をリセット", go: function () { OS.save(OS.version === 6 ? "order6" : "order", null); location.reload(); } }]);
       OS.group(p.body, [{ text: "すべての内容を消去", go: function () { OS.alert("すべて消去しますか？", "メモ、予定、設定が消えます。元には戻せません。", [{ text: "キャンセル" }, { text: "消去", go: function () { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("retro3-") === 0) localStorage.removeItem(k); }); location.reload(); } }]); } }]);
+    }
+    function update() {
+      var up = OS.version === 3, to = up ? 6 : 3, p = OS.pane("", "アップデート", { text: "一般", back: true, go: general }); p.body.className += " stripe";
+      if (!up) OS.group(p.body, [{ text: "お使いのRetro OSは最新です" }]);
+      var g = el("div", "group", null, p.body), box = el("div", "update", null, g); box.appendChild(Art.mark(to)); el("b", "", "Retro OS " + to, box);
+      el("p", "", up ? "壁紙つきのホーム画面、フォルダ、上から引き出す通知センター、アプリの切り替え、リマインダーが加わります。メモや予定はそのまま残ります。" : "2009年ごろの見た目に戻します。メモや予定は残ります。リマインダーは、OS 6に戻るとまた使えます。", box);
+      OS.button(p.body, "big " + (up ? "green" : ""), up ? "今すぐインストール" : "Retro OS 3に戻す", function () { OS.alert(up ? "アップデートしますか？" : "OS 3に戻しますか？", up ? "Retro OS 6をインストールします。\nいつでもOS 3に戻せます。" : "いつでもまたOS 6にできます。", [{ text: "キャンセル" }, { text: up ? "インストール" : "戻す", go: function () { OS.upgrade(to); } }]); });
     }
     top();
   } };
@@ -177,6 +212,10 @@
   link("phone", "電話", "phone", "com.apple.mobilephone"); link("mail", "メール", "mail", "com.apple.mobilemail"); link("ipod", "iPod", "ipod", "com.apple.Music"); link("sms", "メッセージ", "sms", "com.apple.MobileSMS");
   link("camera", "カメラ", "camera", "com.apple.camera"); link("youtube", "YouTube", "video", "com.google.ios.youtube"); link("maps", "マップ", "maps", "com.apple.Maps"); link("voice", "ボイスメモ", "voice", "com.apple.VoiceMemos"); link("itunes", "iTunes", "music", "com.apple.MobileStore"); link("appstore", "App Store", "store", "com.apple.AppStore"); link("compass", "コンパス", "compass", "com.apple.compass"); link("contacts", "連絡先", "contacts", "com.apple.MobileAddressBook");
   link("netphone", "NetPhone", "netphone", "com.yt13revive.netphone"); link("midnight", "真夜中", "midnight", "com.yt13revive.midnight"); link("record", "画面録画", "record", "com.yt13revive.screenrec"); link("discord", "Discord", "talk", "com.hammerandchisel.discord"); link("twitter", "Twitter", "bird", "com.atebits.Tweetie2");
-  OS.layout = [["sms", "calendar", "photos", "camera", "youtube", "maps", "weather", "voice", "memo", "clock", "calculator", "settings", "itunes", "appstore", "compass", "contacts"], ["netphone", "midnight", "record", "discord", "twitter"]];
+  link("facetime", "FaceTime", "face", "com.apple.facetime"); link("movies", "ビデオ", "movies", "com.apple.videos"); link("games", "Game Center", "games", "com.apple.gamecenter"); link("pass", "Passbook", "pass", "com.apple.Passbook");
+  OS.apps.ipod.name6 = "ミュージック"; OS.apps.ipod.icon6 = "music6";
+  OS.folders = { "@tools": { name: "ユーティリティ", items: ["calculator", "compass", "voice", "contacts"] }, "@mine": { name: "自作アプリ", items: ["netphone", "midnight", "record", "discord", "twitter"] } };
+  OS.layouts = {}; OS.layouts[6] = [["sms", "calendar", "photos", "camera", "weather", "clock", "maps", "movies", "memo", "reminders", "youtube", "games", "itunes", "appstore", "pass", "settings"], ["@tools", "@mine", "facetime"]];
+  OS.layouts[3] = [["sms", "calendar", "photos", "camera", "youtube", "maps", "weather", "voice", "memo", "clock", "calculator", "settings", "itunes", "appstore", "compass", "contacts"], ["netphone", "midnight", "record", "discord", "twitter"]];
   OS.dock = ["phone", "mail", "safari", "ipod"];
 })();

@@ -1,4 +1,4 @@
-// Retro OS 3 のiPhoneアプリ。画面そのものは www/ のHTMLで、ここはiPhoneの機能との橋渡しをする。
+// Retro OS のiPhoneアプリ。画面そのものは www/ のHTMLで、ここはiPhoneの機能との橋渡しをする。
 //   画面 → アプリ: retro://合図 （音、ほかのアプリを開く、Safariの表示、終了）
 //   アプリ → 画面: OS.power / OS.home / OS.lock / OS.webPage / OS.alert
 #import <AudioToolbox/AudioToolbox.h>
@@ -133,7 +133,7 @@
     notify_get_state(_hookToken, &loaded);
     if (loaded)
         return;
-    [self run:@"setTimeout(function () { OS.alert('ホームボタンの準備', 'iPhoneのホームボタンでOS 3のホームに戻れるようにするには、ホーム画面の再起動が必要です（数秒）。\\n\\n後にする場合は、画面の一番上を素早く2回押すと戻れます。', [{ text: '後で' }, { text: '再起動', go: function () { OS.call('respring'); } }]); }, 1900)"];
+    [self run:@"setTimeout(function () { OS.alert('ホームボタンの準備', 'iPhoneのホームボタンでRetro OSのホームに戻れるようにするには、ホーム画面の再起動が必要です（数秒）。\\n\\n後にする場合は、画面の一番上を素早く2回押すと戻れます。', [{ text: '後で' }, { text: '再起動', go: function () { OS.call('respring'); } }]); }, 1900)"];
 }
 
 /// iPhoneに元から入っている効果音を使う。なければ鳴らさない
@@ -166,7 +166,7 @@
 - (void)web:(NSString *)action address:(NSString *)address {
     if ([action isEqualToString:@"show"]) {
         if (!_web) {
-            // OS 3の画面(320×480)の中の、アドレス欄と下のバーの間に重ねる
+            // Retro OSの画面(320×480)の中の、アドレス欄と下のバーの間に重ねる
             CGSize size = self.view.bounds.size;
             _web = [[UIWebView alloc] initWithFrame:CGRectMake(size.width / 2 - 160, size.height / 2 - 160, 320, 356)];
             _web.scalesPageToFit = YES;

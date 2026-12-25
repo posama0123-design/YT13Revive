@@ -20,7 +20,7 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`phone/`**: PCのブラウザとiPhone 4sで通話する「[NetPhone](phone/README.md)」（試験版）。
 - **`screenrec/`**: iOS 9の画面を動画に録る「Screen Rec 9」（試験版）。
 - **`midnight/`**: PCとiPhone 4sで遊ぶ2人協力ホラー「[真夜中オペレーター](midnight/README.md)」（試験版）。
-- **`retro3/`**: iPhone OS 3の世界を作り直した「[Retro OS 3](retro3/README.md)」（試験版）。[ブラウザでも試せます](https://posama0123-design.github.io/YT13Revive/retro3/)。
+- **`retro3/`**: iPhone OS 3とiOS 6の世界を作り直した「[Retro OS](retro3/README.md)」（試験版）。[ブラウザでも試せます](https://posama0123-design.github.io/YT13Revive/retro3/)。
 - **`common/`**: 複数のアプリで共用する部品。
 - **`repo/`**: Cydiaのリポジトリを作るスクリプト。GitHubに送ると自動でビルドと公開が行われます。
 

@@ -1,15 +1,19 @@
-// Retro OS 3 の土台: ロック画面、ホーム画面、検索、アプリの開閉、警告、設定の保存。
+// Retro OS の土台（OS 3とOS 6の見た目を切り替えられる）: ロック画面、ホーム画面、検索、アプリの開閉、警告、設定の保存。
 // iPhone 4s (iOS 9) で動くよう、古い書き方(ES5)だけで書いている。
 var OS = (function () {
   "use strict";
   var S = { apps: {} }, $ = function (id) { return document.getElementById(id); };
   var native = /RetroNative/.test(navigator.userAgent), current = null, page = 1, locked = true, editing = false, leave = null;
-  var pages, order, power = { level: 1, charging: false }, icons = {};
+  var pages, order, power = { level: 1, charging: false }, recent = [], center = 0;
 
   // ---- 保存と、iPhoneアプリへの合図
   S.load = function (key, other) { try { var v = JSON.parse(localStorage.getItem("retro3-" + key)); return v === null ? other : v; } catch (e) { return other; } };
   S.save = function (key, value) { try { localStorage.setItem("retro3-" + key, JSON.stringify(value)); } catch (e) {} };
   S.native = native;
+  S.version = S.load("version", 3) === 6 ? 6 : 3;
+  S.title = function (id) { var a = S.apps[id]; return S.version === 6 && a.name6 || a.name; };
+  S.icon = function (id) { var a = S.apps[id]; return Art.icon(S.version === 6 && a.icon6 || a.icon); };
+  S.badges = {};   // アプリの右上に出す数字。0なら出さない
   S.call = function (what) {
     if (!native) return false;
     var f = document.createElement("iframe"); f.style.display = "none"; f.src = "retro://" + what; document.body.appendChild(f);
@@ -82,7 +86,7 @@ var OS = (function () {
   S.two = function (n) { return (n < 10 ? "0" : "") + n; };
   function look() { return locked ? "" : current && S.apps[current].bar || (current ? "light" : "solid"); }
   S.status = function () {
-    var d = new Date(), time = d.getHours() + ":" + S.two(d.getMinutes()), dark = look() === "light", c = $("carrier"), b = $("battery"), plane = S.load("plane", false);
+    var d = new Date(), time = d.getHours() + ":" + S.two(d.getMinutes()), dark = look() === "light" && S.version === 3, c = $("carrier"), b = $("battery"), plane = S.load("plane", false);
     $("status").className = look(); c.innerHTML = ""; b.innerHTML = "";
     if (plane) c.appendChild(Art.plane(dark)); else c.appendChild(document.createTextNode("iPhone"));
     if (!plane) c.appendChild(Art.wifi(dark));
@@ -95,8 +99,11 @@ var OS = (function () {
 
   // ---- ホーム画面
   function place(el, slot) { el.style.left = 4 + (slot % 4) * 78.5 + "px"; el.style.top = 12 + Math.floor(slot / 4) * 86 + "px"; }
+  function badge(e, id) { var old = e.querySelector(".badge"), n = S.badges[id] ? S.badges[id]() : 0; if (old) e.removeChild(old); if (n) S.el("div", "badge", String(n), e); }
+  S.refresh = function () { Array.prototype.forEach.call(document.querySelectorAll("#home .icon"), function (e) { badge(e, e.app); }); };
   function icon(id, slot, parent, dock) {
-    var app = S.apps[id], e = S.el("div", "icon", null, parent); e.appendChild(icons[id] = icons[id] || Art.icon(app.icon)); S.el("b", "", app.name, e); e.slot = slot; e.app = id;
+    var folder = S.folders[id], e = S.el("div", "icon", null, parent);
+    e.appendChild(folder ? Art.folder(folder.items.map(function (i) { return S.apps[i].icon6 || S.apps[i].icon; })) : S.icon(id)); S.el("b", "", folder ? folder.name : S.title(id), e); e.slot = slot; e.app = id; badge(e, id);
     if (dock) { e.style.left = 4 + slot * 78.5 + "px"; e.style.top = "8px"; } else place(e, slot);
     var timer = 0, moved = false, base;
     S.track(e, {
@@ -109,23 +116,58 @@ var OS = (function () {
           if (to !== at) { list.splice(at, 1); list.splice(to, 0, id); Array.prototype.forEach.call(parent.children, function (o) { o.slot = list.indexOf(o.app); if (o !== e) place(o, o.slot); }); }
         }
       },
-      up: function (p, from, cancelled) { clearTimeout(timer); var held = e.className === "icon held"; e.className = "icon"; if (held) { place(e, e.slot); S.save("order", order); return; } if (!moved && !editing && !cancelled) S.open(id); }
+      up: function (p, from, cancelled) { clearTimeout(timer); var held = e.className === "icon held"; e.className = "icon"; if (held) { place(e, e.slot); S.save(orderKey(), order); return; } if (!moved && !editing && !cancelled) { if (folder) openFolder(id, e); else S.open(id); } }
     });
     return e;
   }
+  function orderKey() { return S.version === 6 ? "order6" : "order"; }
+
+  // ---- フォルダ
+  function openFolder(id, from) {
+    var f = S.folders[id], box = $("folder"), row = Math.floor(from.slot / 4), high = 40 + Math.ceil(f.items.length / 4) * 92, top = Math.min(20 + 12 + row * 86 + 90, 376 - high); box.innerHTML = ""; box.className = "on";
+    var p = S.el("div", "point", null, box); p.style.left = 4 + (from.slot % 4) * 78.5 + 27 + "px"; p.style.top = top - 11 + "px";
+    var tray = S.el("div", "tray", null, box); tray.style.top = top + "px"; tray.style.height = high + "px"; S.el("h2", "", f.name, tray);
+    f.items.forEach(function (i, n) { var e = S.el("div", "icon", null, tray); e.appendChild(S.icon(i)); S.el("b", "", S.title(i), e); place(e, n); S.tap(e, function () { box.className = ""; S.open(i); }); });
+    S.track(box, { up: function (p, start, cancelled) { if (!cancelled && (start.y < top || start.y > top + high)) box.className = ""; } });
+  }
+
+  // ---- 通知センター（OS 6）。上から引き出す
+  function pull(y, slide) { var c = $("center"); c.className = slide ? "slide" : ""; c.style.webkitTransform = c.style.transform = "translate3d(0," + y + "px,0)"; }
+  function showCenter(on) { center = on ? 480 : 0; pull(center, true); }
+  function drag(el, fill) {
+    var ready = false;
+    S.track(el, {
+      down: function () { ready = S.version === 6 && !locked && !editing; if (!ready) return false; if (!center && fill) fill(); },
+      move: function (p, from, e) { if (e.cancelable) e.preventDefault(); if (Math.abs(p.y - from.y) > 6 || center) pull(Math.max(0, Math.min(480, center + p.y - from.y))); },
+      up: function (p, from) { var d = p.y - from.y; if (center ? d < -70 : d > 90) showCenter(!center); else pull(center, true); }
+    });
+  }
+
+  // ---- アプリの切り替え（OS 6）。下から出す
+  function used(id) { recent = [id].concat(recent.filter(function (r) { return r !== id; })).slice(0, 12); }
+  function switching(on) { var h = document.documentElement; h.className = h.className.replace(" switching", "") + (on ? " switching" : ""); }
+  S.switcher = function () {
+    if (S.version !== 6 || locked || editing) return; var box = $("switcher"); box.innerHTML = ""; $("folder").className = "";
+    var list = recent.filter(function (r) { return r !== current; }).slice(0, 4), killing = false; if (!list.length) S.el("div", "none", "最近使ったアプリはありません", box);
+    list.forEach(function (id, i) {
+      var e = S.el("div", "icon", null, box), timer; e.appendChild(S.icon(id)); S.el("b", "", S.title(id), e); e.style.left = 4 + i * 78.5 + "px";
+      S.track(e, { down: function () { timer = setTimeout(function () { killing = true; Array.prototype.forEach.call(box.children, function (o) { S.el("div", "kill", "−", o); }); }, 700); }, up: function (p, from, cancelled) { clearTimeout(timer); if (cancelled || Math.abs(p.x - from.x) > 15) return; if (killing) { if (e.querySelector(".kill") && Date.now() - e.shown > 250) { recent = recent.filter(function (r) { return r !== id; }); S.switcher(); } Array.prototype.forEach.call(box.children, function (o) { o.shown = o.shown || Date.now() - 1; }); return; } switching(false); S.open(id); } }); });
+    switching(true);
+  };
   function edit(on) { editing = on; $("home").className = on ? "moving" : ""; }
   function build() {
     var box = $("pages"); box.innerHTML = ""; $("dock").innerHTML = ""; pages = order.length + 1; box.style.width = pages * 320 + "px";
     var s = S.el("div", "page", null, box); s.id = "search"; var input = S.el("input", "", null, s), found; input.type = "search"; input.placeholder = "iPhoneを検索"; s.appendChild(Art.loupe("#8a9099")); found = S.el("div", "", null, s); found.id = "found";
     input.addEventListener("input", function () { search(input.value, found); }, false);
+    if (S.version === 6) $("home").style.backgroundImage = picture;
     order.forEach(function (list, i) { var p = S.el("div", "page", null, box); p.style.left = (i + 1) * 320 + "px"; list.forEach(function (id, slot) { icon(id, slot, p); }); });
     S.dock.forEach(function (id, i) { icon(id, i, $("dock"), true); });
     go(page, true);
   }
   function search(q, found) {
     found.innerHTML = ""; q = q.trim().toLowerCase(); if (!q) return;
-    function row(id, text, note, fn) { var r = S.el("div", "", text, found); r.appendChild(Art.icon(S.apps[id].icon)); if (note) S.el("small", "", note, r); S.tap(r, fn); }
-    Object.keys(S.apps).forEach(function (id) { if ((S.apps[id].name + " " + id).toLowerCase().indexOf(q) >= 0) row(id, S.apps[id].name, "", function () { S.open(id); }); });
+    function row(id, text, note, fn) { var r = S.el("div", "", text, found); r.appendChild(S.icon(id)); if (note) S.el("small", "", note, r); S.tap(r, fn); }
+    S.shown().forEach(function (id) { if ((S.title(id) + " " + id).toLowerCase().indexOf(q) >= 0) row(id, S.title(id), "", function () { S.open(id); }); });
     S.load("memos", []).forEach(function (m, i) { if (m.text.toLowerCase().indexOf(q) >= 0) row("memo", m.text.split("\n")[0].slice(0, 14) || "新規メモ", "メモ", function () { S.open("memo", i); }); });
     if (!found.children.length) S.el("div", "", "見つかりません", found).style.paddingLeft = "12px";
   }
@@ -147,9 +189,10 @@ var OS = (function () {
 
   // ---- アプリの開閉
   S.open = function (id, argument) {
-    var app = S.apps[id], box = $("app"); if (editing) return;
+    var app = S.apps[id], box = $("app"); if (editing) return; used(id);
+    if (current && !app.other) { if (leave) leave(); leave = null; }
     if (app.other) {   // iPhoneに入っている本物のアプリを開く
-      if (!S.call("open/" + app.other)) S.alert(app.name, "iPhone 4sのアプリ版では、\nここから本物のアプリが開きます。");
+      if (!S.call("open/" + app.other)) S.alert(S.title(id), "iPhone 4sのアプリ版では、\nここから本物のアプリが開きます。");
       return;
     }
     current = id; box.innerHTML = ""; app.open(argument); box.style.visibility = "visible"; box.offsetWidth; box.className = "open"; $("home").className = "away"; S.status();
@@ -158,31 +201,50 @@ var OS = (function () {
   S.home = function () {
     $("alert").className = ""; if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (locked) return;
+    if (/ switching/.test(document.documentElement.className)) return switching(false);
+    if (center) return showCenter(false);
+    if ($("folder").className) { $("folder").className = ""; return; }
     if (editing) return edit(false);
     if (!current) return go(page === 1 ? 0 : 1);   // 当時と同じく、ホームでもう一度押すと検索へ
-    if (leave) leave(); leave = null; current = null; $("app").className = ""; $("home").className = ""; S.status();
+    if (leave) leave(); leave = null; current = null; S.refresh(); $("app").className = ""; $("home").className = ""; S.status();
     setTimeout(function () { if (!current) { $("app").innerHTML = ""; $("app").style.visibility = "hidden"; } }, 380);
   };
 
   // ---- ロック
-  S.wallpaper = function () { $("lock").style.backgroundImage = "url(" + Art.wall(S.load("wall", 0), 640).toDataURL("image/jpeg", .9) + ")"; };
-  S.lock = function () { $("alert").className = ""; locked = true; knob(0); $("lock").className = ""; S.status(); };
+  var picture = "";
+  S.wall = function () { return S.load("wall", S.version === 6 ? 6 : 0); };
+  S.wallpaper = function () { picture = "url(" + Art.wall(S.wall(), 640).toDataURL("image/jpeg", .9) + ")"; $("lock").style.backgroundImage = picture; if (S.version === 6) $("home").style.backgroundImage = picture; };
+  function travel() { return $("slider").offsetWidth - 74; }
+  S.lock = function () { switching(false); center = 0; pull(0); $("folder").className = ""; $("alert").className = ""; locked = true; knob(0); $("lock").className = ""; S.status(); };
   function knob(x, slide) { var k = $("knob"); k.style.transition = slide ? "left .2s" : ""; k.style.left = 3 + x + "px"; $("slide-text").style.opacity = Math.max(0, 1 - x / 70); }
   function unlock() { S.sound("unlock"); locked = false; $("lock").className = "gone"; S.status(); setTimeout(function () { if (!locked) $("lock").className = "off"; }, 360); }
 
+  /// いまの版で画面に出ているアプリ（フォルダの中も含む）
+  S.shown = function () { var out = []; [].concat.apply(S.dock.slice(), S.layouts[S.version]).forEach(function (id) { if (S.folders[id]) out = out.concat(S.folders[id].items); else out.push(id); }); return out; };
+
+  // ---- ソフトウェア・アップデート。進行バーを出してから、選んだ版で起動し直す
+  S.upgrade = function (to) {
+    var b = $("boot"), bar = $("progress"), done = 0; b.style.display = "block"; b.offsetWidth; b.className = ""; b.querySelector("p").textContent = to > S.version ? "アップデート中" : "復元中"; bar.style.display = "block"; S.call("web/hide");
+    var timer = setInterval(function () { done += .6 + Math.random() * 2.6; bar.firstChild.style.width = Math.min(100, done) + "%"; if (done >= 100) { clearInterval(timer); S.save("version", to); location.reload(); } }, 90);
+  };
+
   S.start = function () {
-    if (native) document.documentElement.className = "native";
-    order = S.load("order", null);
+    document.documentElement.className = (native ? "native " : "") + "v" + S.version; $("boot").querySelector("p").textContent = "Retro OS " + S.version;
+    S.layout = S.layouts[S.version]; order = S.load(orderKey(), null);
     // 並べ替えた後でアプリが増減しても、全部のアイコンが1回ずつ出るようにする
     var all = [].concat.apply([], S.layout), kept = order && [].concat.apply([], order); if (!kept || kept.slice().sort().join() !== all.slice().sort().join()) order = S.layout;
     build(); swipe(); S.wallpaper(); S.status(); setInterval(S.status, 5000);
-    S.track($("knob"), { move: function (p, from, e) { if (e.cancelable) e.preventDefault(); knob(Math.max(0, Math.min(206, p.x - from.x))); }, up: function (p, from) { if (p.x - from.x > 190) unlock(); else knob(0, true); } });
-    S.tap($("home-button"), S.home);
+    S.track($("knob"), { move: function (p, from, e) { if (e.cancelable) e.preventDefault(); knob(Math.max(0, Math.min(travel(), p.x - from.x))); }, up: function (p, from) { if (p.x - from.x > travel() - 16) unlock(); else knob(0, true); } });
+    var pressed = 0; S.tap($("home-button"), function () { var n = Date.now(); if (n - pressed < 350) { pressed = 0; S.switcher(); } else { pressed = n; S.home(); } });
+    drag($("status"), function () { S.notices($("notices"), function (id) { showCenter(false); S.open(id); }); }); drag($("center").lastChild);
+    S.tap($("veil"), function () { switching(false); });
+    S.track($("screen"), { down: function (p) { if (S.version !== 6 || locked || p.y < 460 || center || / switching/.test(document.documentElement.className)) return false; }, up: function (p, from) { if (from.y - p.y > 50 && Math.abs(p.x - from.x) < 80) S.switcher(); } });
+    $("lock-camera").appendChild(Art.camera()); S.track($("lock-camera"), { up: function (p, from) { if (from.y - p.y > 60) { unlock(); setTimeout(function () { S.open("camera"); }, 380); } } });
     var before = 0; S.tap($("status"), function () { var n = Date.now(); if (n - before < 450) S.home(); before = n; });   // 本体のホームボタンが使えないときの代わり
     document.addEventListener("touchmove", function (e) { var n = e.target; while (n && n.nodeType === 1) { var o = getComputedStyle(n).overflowY; if ((o === "auto" || o === "scroll" || n.tagName === "TEXTAREA") && n.scrollHeight > n.clientHeight) return; n = n.parentNode; } if (e.cancelable) e.preventDefault(); }, false);
     setTimeout(function () { $("boot").className = "gone"; setTimeout(function () { $("boot").style.display = "none"; }, 520); }, 1300);
     S.call("ready");
   };
-  S.state = function () { return { app: current, page: page, locked: locked, editing: editing }; };
+  S.state = function () { return { app: current, page: page, locked: locked, editing: editing, version: S.version, center: center > 0, recent: recent }; };
   return S;
 })();
