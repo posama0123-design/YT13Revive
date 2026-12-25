@@ -22,7 +22,11 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Test the server
-        run: python3 -m unittest discover -s server/tests -v
+        run: |
+          python3 -m unittest discover -s server/tests -v
+          python3 -m venv /tmp/phone
+          /tmp/phone/bin/pip install -q -r phone/server/requirements.txt
+          /tmp/phone/bin/python phone/server/test_server.py -v
 
       - name: Install Theos
         run: |
@@ -33,7 +37,7 @@ jobs:
           mkdir -p "$THEOS/sdks"
           curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS9.3.sdk.tar.xz | tar -xJ -C "$THEOS/sdks"
 
-      # theos/sdksのiOS 9.3 SDKには、libSystemが参照するliblaunchの定義だけが入っていない
+      # theos/sdksのiOS 9.3 SDKにはliblaunchの定義がなく、memcpyなど実機にある基本関数も抜けている
       - name: Add the stub missing from the SDK
         run: |
           cat > "$THEOS/sdks/iPhoneOS9.3.sdk/usr/lib/system/liblaunch.tbd" <<'EOF'
@@ -45,14 +49,14 @@ jobs:
           compatibility-version: 0
           exports:
             - archs:              [ armv7, armv7s, arm64 ]
-              symbols:            [ _launch_msg ]
+              symbols:            [ _launch_msg, _memcpy, _memmove, _memset, _memcmp, _bzero ]
           ...
           EOF
 
       - name: Build the packages
         run: |
           mkdir debs
-          for project in tweak discord twitter; do
+          for project in tweak discord twitter phone/ios; do
             make -C "$project" package FINALPACKAGE=1
             cp "$project"/packages/*.deb debs/
           done

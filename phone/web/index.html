@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetPhone</title>
+<style>
+:root {
+  --room: #d9e0dc; --body: #2c8457; --edge: #1d5f3d; --lcd: #c9d6bd; --ink: #17251b; --dim: #4d5f50;
+  --key: #eef1ef; --key-edge: #a9b5ae; --go: #1d6fd1; --stop: #c5342a; --on-body: #f2f8f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --room: #101613; --body: #22694a; --edge: #123f2a; --lcd: #aebf9f; --key: #d5dbd7; --key-edge: #7f8c85; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: grid; place-items: center; padding: 16px; background: var(--room); color: var(--ink);
+  font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+}
+main { width: 100%; max-width: 340px; padding: 18px; background: var(--body); border-bottom: 8px solid var(--edge); border-radius: 22px; }
+.mine { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--on-body); font-size: 14px; }
+.mine button { background: none; border: 0; padding: 4px 0; color: inherit; font: 600 21px/1.2 ui-monospace, Consolas, monospace; cursor: pointer; }
+.mine button:disabled { cursor: default; opacity: .7; }
+.lcd { margin: 12px 0 16px; padding: 12px 14px; min-height: 92px; background: var(--lcd); border-radius: 8px; }
+#entry { min-height: 40px; font: 600 32px/40px ui-monospace, Consolas, monospace; text-align: right; overflow-wrap: anywhere; }
+#status { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.key {
+  height: 54px; border: 0; border-bottom: 4px solid var(--key-edge); border-radius: 12px; background: var(--key); color: var(--ink);
+  font: 600 24px/1 ui-monospace, Consolas, monospace; cursor: pointer; touch-action: manipulation;
+}
+.key:active { border-bottom-width: 1px; transform: translateY(3px); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.actions button { height: 54px; border: 0; border-radius: 12px; color: #fff; font-family: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.go { background: var(--go); } .stop { background: var(--stop); } .plain { background: var(--edge); }
+.wide { grid-column: 1 / -1; }
+button:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
+[hidden] { display: none !important; }
+.ringing .lcd { animation: ring 1s steps(2) infinite; }
+@keyframes ring { 50% { background: #ffe28a; } }
+@media (prefers-reduced-motion: reduce) { .ringing .lcd { animation: none; background: #ffe28a; } .key:active { transform: none; } }
+</style>
+</head>
+<body>
+<main id="phone">
+  <div class="mine"><span>あなたの番号</span><button id="mine" type="button" disabled title="押すとコピー">---</button></div>
+  <div class="lcd">
+    <div id="entry" aria-label="入力した番号"></div>
+    <p id="status" role="status">サーバーに接続しています</p>
+  </div>
+  <div class="keys" id="keys"></div>
+  <div class="actions">
+    <button class="go" id="call" type="button">かける</button>
+    <button class="plain" id="erase" type="button">1文字消す</button>
+    <button class="go" id="answer" type="button" hidden>出る</button>
+    <button class="plain" id="mute" type="button" aria-pressed="false" hidden>マイクを切る</button>
+    <button class="stop" id="hangup" type="button" hidden>切る</button>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const pretty = n => n.length > 3 ? n.slice(0, 3) + "-" + n.slice(3) : n;
+const REASONS = {
+  hangup: "通話が終わりました", rejected: "相手が電話に出ませんでした", busy: "相手は話し中です",
+  notfound: "その番号は今つながっていません", timeout: "応答がありませんでした",
+  lost: "接続が切れました", self: "自分の番号にはかけられません"
+};
+let state = "offline", entry = "", peer = "", started = 0, muted = false, retry = 1000, note = "", replaced = false;
+let ws, audio, mic, player;
+
+// ---- 音声: 16kHz・μ-law・20msごと。変換はどちらも音声専用スレッドで行う
+const WORKLET = `
+const RATE = 16000, FRAME = 320;
+class Capture extends AudioWorkletProcessor {
+  constructor() { super(); this.out = new Uint8Array(FRAME); this.n = 0; this.sum = 0; this.count = 0; this.phase = 0; }
+  encode(v) {
+    let s = Math.max(-32635, Math.min(32635, Math.round(v * 32767))), sign = s < 0 ? 0x80 : 0;
+    s = Math.abs(s) + 132;
+    let e = 7;
+    for (let m = 0x4000; e > 0 && !(s & m); m >>= 1) e--;
+    return ~(sign | e << 4 | (s >> (e + 3)) & 15) & 255;
+  }
+  process(inputs) {
+    const input = inputs[0][0];
+    if (!input) return true;
+    for (const v of input) {
+      this.sum += v; this.count++; this.phase += RATE;
+      if (this.phase >= sampleRate) {
+        this.phase -= sampleRate;
+        this.out[this.n++] = this.encode(this.sum / this.count);
+        this.sum = this.count = 0;
+        if (this.n === FRAME) { this.port.postMessage(this.out.slice()); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+class Player extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.table = Float32Array.from({ length: 256 }, (_, i) => {
+      const u = ~i & 255, s = (((u & 15) << 3) + 132 << (u >> 4 & 7)) - 132;
+      return (u & 128 ? -s : s) / 32768;
+    });
+    this.queue = []; this.pos = 0; this.playing = false; this.a = 0; this.b = 0; this.phase = 0;
+    this.port.onmessage = e => {
+      if (!e.data) { this.queue = []; this.playing = false; return; }
+      this.queue.push(e.data);
+      if (this.queue.length > 25) this.queue.splice(0, this.queue.length - 6);  // 遅れがたまったら追いつく
+      if (this.queue.length >= 5) this.playing = true;                          // 100msためてから鳴らす
+    };
+  }
+  next() {
+    if (!this.playing) return 0;
+    const v = this.table[this.queue[0][this.pos++]];
+    if (this.pos === this.queue[0].length) { this.pos = 0; this.queue.shift(); if (!this.queue.length) this.playing = false; }
+    return v;
+  }
+  process(_, outputs) {
+    const out = outputs[0][0];
+    for (let i = 0; i < out.length; i++) {
+      this.phase += RATE;
+      while (this.phase >= sampleRate) { this.phase -= sampleRate; this.a = this.b; this.b = this.next(); }
+      out[i] = this.a + (this.b - this.a) * this.phase / sampleRate;
+    }
+    return true;
+  }
+}
+registerProcessor("capture", Capture); registerProcessor("player", Player);`;
+
+function context() {
+  audio = audio || new AudioContext();
+  if (audio.state === "suspended") audio.resume().catch(() => {});
+  return audio;
+}
+
+async function openMic() {
+  if (!navigator.mediaDevices) throw new Error("このアドレスではマイクを使えません。http://localhost か https:// で開いてください");
+  const ctx = context();
+  if (!player) {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    player = new AudioWorkletNode(ctx, "player", { numberOfInputs: 0, outputChannelCount: [1] });
+    player.connect(ctx.destination);
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    throw new Error(e.name === "NotAllowedError" ? "マイクの使用を許可してください" : "マイクが見つかりません");
+  }
+  const source = ctx.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
+  node.port.onmessage = e => {
+    if (state === "talking" && ws.readyState === 1 && ws.bufferedAmount < 16000) ws.send(muted ? e.data.fill(255) : e.data);
+  };
+  source.connect(node).connect(ctx.destination);   // 出力は無音。つながないと処理が動かない
+  mic = { stream, source, node };
+}
+
+function closeMic() {
+  if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.source.disconnect(); mic.node.disconnect(); mic = null; }
+  if (player) player.port.postMessage(null);
+}
+
+function tone(freqs, seconds, volume = .06) {
+  if (!audio || audio.state !== "running") return;
+  const gain = audio.createGain(), end = audio.currentTime + seconds;
+  gain.gain.setValueAtTime(volume, audio.currentTime);
+  gain.gain.setValueAtTime(volume, end - .02);
+  gain.gain.linearRampToValueAtTime(0, end);
+  gain.connect(audio.destination);
+  for (const f of freqs) { const o = audio.createOscillator(); o.frequency.value = f; o.connect(gain); o.start(); o.stop(end); }
+}
+setInterval(() => {
+  if (state === "ringing") { tone([880, 1100], .35, .12); setTimeout(() => state === "ringing" && tone([880, 1100], .35, .12), 450); }
+  if (state === "calling") tone([400, 416], 1);
+}, 3000);
+
+// ---- 画面
+function draw() {
+  const idle = state === "idle", talking = state === "talking";
+  $("entry").textContent = idle || state === "offline" ? pretty(entry) : pretty(peer);
+  $("call").hidden = $("erase").hidden = !(idle || state === "offline");
+  $("call").disabled = !idle;
+  $("answer").hidden = state !== "ringing";
+  $("mute").hidden = !talking;
+  $("hangup").hidden = idle || state === "offline";
+  $("hangup").textContent = state === "ringing" ? "出ない" : "切る";
+  $("hangup").classList.toggle("wide", state === "calling" || state === "preparing");
+  $("mute").textContent = muted ? "マイクを入れる" : "マイクを切る";
+  $("mute").setAttribute("aria-pressed", muted);
+  $("phone").classList.toggle("ringing", state === "ringing");
+  const time = Math.floor((Date.now() - started) / 1000);
+  $("status").textContent = {
+    offline: note || "サーバーに接続しています", idle: note || "番号を押して「かける」を押してください",
+    preparing: "マイクを準備しています", calling: "呼び出しています", ringing: "電話がかかってきました",
+    talking: "通話中 " + Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0") + (muted ? "（マイクは切れています）" : "")
+  }[state];
+  document.title = state === "ringing" ? "着信 " + pretty(peer) : "NetPhone";
+}
+setInterval(() => state === "talking" && draw(), 1000);
+
+function enter(next, message = "") { state = next; note = message; draw(); }
+const send = (type, more) => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type, ...more }));
+
+function press(digit) {
+  context();
+  const row = [697, 770, 852, 941], col = [1209, 1336, 1477], i = "123456789*0#".indexOf(digit);
+  tone([row[Math.floor(i / 3)], col[i % 3]], .12);
+  if (state === "idle" && /\d/.test(digit) && entry.length < 7) { entry += digit; note = ""; draw(); }
+}
+for (const digit of "123456789*0#") {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "key"; b.textContent = digit;
+  b.onclick = () => press(digit);
+  $("keys").append(b);
+}
+
+async function prepare(then) {
+  const before = state;
+  if (before === "idle") enter("preparing");
+  try { await openMic(); } catch (e) {
+    if (before === "ringing") send("hangup");
+    return enter("idle", e.message);
+  }
+  if (state !== "preparing" && state !== "ringing") return closeMic();   // 準備中に切られた
+  then();
+}
+$("call").onclick = () => {
+  if (state !== "idle") return;
+  if (entry.length !== 7) return enter("idle", "7桁の番号を入れてください");
+  peer = entry;
+  prepare(() => send("dial", { number: peer }));
+};
+$("answer").onclick = () => { if (state === "ringing" && !mic) prepare(() => send("answer")); };
+$("hangup").onclick = () => { if (state === "preparing") { enter("idle"); } else send("hangup"); };
+$("erase").onclick = () => { entry = entry.slice(0, -1); note = ""; draw(); };
+$("mute").onclick = () => { muted = !muted; draw(); };
+$("mine").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("mine").textContent)
+  .then(() => state === "idle" && enter("idle", "番号をコピーしました"), () => {});
+document.addEventListener("pointerdown", context, { once: true });
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-9*#]$/.test(e.key)) press(e.key);
+  else if (e.key === "Backspace") $("erase").onclick();
+  else if (e.key === "Escape" && !$("hangup").hidden) $("hangup").onclick();
+  else if (e.key === "Enter" && e.target.tagName !== "BUTTON") (state === "ringing" ? $("answer") : $("call")).onclick();
+});
+
+// ---- サーバー
+function token() {
+  let t = localStorage.getItem("netphone-token");
+  if (!t) {
+    t = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("netphone-token", t);
+  }
+  return t;
+}
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => send("hello", { token: token() });
+  ws.onmessage = e => {
+    if (typeof e.data !== "string") {
+      if (state === "talking" && player) player.port.postMessage(new Uint8Array(e.data));
+      return;
+    }
+    const m = JSON.parse(e.data);
+    if (m.type === "welcome") {
+      retry = 1000; $("mine").textContent = pretty(m.number); $("mine").disabled = false; enter("idle", note);
+    } else if (m.type === "calling") enter("calling");
+    else if (m.type === "ringing") { peer = m.number; closeMic(); enter("ringing"); }
+    else if (m.type === "connected") { peer = m.number; started = Date.now(); muted = false; enter("talking"); }
+    else if (m.type === "ended") { closeMic(); enter("idle", REASONS[m.reason] || REASONS.hangup); }
+    else if (m.type === "replaced") replaced = true;
+  };
+  ws.onclose = () => {
+    closeMic();
+    if (replaced) return enter("offline", "別のタブで開かれました。こちらを使うには再読み込みしてください");
+    enter("offline", "サーバーにつながりません。つなぎ直しています");
+    setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 15000);
+  };
+}
+draw();
+connect();
+</script>
+</body>
+</html>

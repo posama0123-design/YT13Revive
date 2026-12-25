@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 server/config.json
+secret.key
 server/dump/
 .theos/
 packages/

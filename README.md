@@ -17,6 +17,7 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`server/`**: PCで動かす中継サーバー（Python）。動画は変換せずに流すので、PCの負荷はわずかです。
 - **`discord/`**: Discord用のTweak（試験版）。PCは使いません。
 - **`twitter/`**: Twitter用のTweak（試験版）。PCは使いません。
+- **`phone/`**: PCのブラウザとiPhone 4sで通話する「[NetPhone](phone/README.md)」（試験版）。
 - **`common/`**: DiscordとTwitterのTweakで共用する、記録と画面表示。
 - **`repo/`**: Cydiaのリポジトリを作るスクリプト。GitHubに送ると自動でビルドと公開が行われます。
 
