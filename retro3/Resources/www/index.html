@@ -26,9 +26,17 @@
   </div>
   <button id="home-button" type="button" aria-label="ホームボタン"><i></i></button>
 </div>
+<script>
+// 起動に失敗したとき、止まったままにせず理由を出す
+window.onerror = function (message, file, line) {
+  var p = document.querySelector("#boot p");
+  p.style.cssText = "font-size:13px;line-height:1.6;padding:0 20px;letter-spacing:0";
+  p.textContent = "起動できませんでした: " + message + " (" + String(file).split("/").pop() + ":" + line + ")";
+};
+</script>
 <script src="icons.js"></script>
 <script src="os.js"></script>
 <script src="apps.js"></script>
-<script>OS.start();</script>
+<script>OS.start(); window.onerror = null;</script>
 </body>
 </html>

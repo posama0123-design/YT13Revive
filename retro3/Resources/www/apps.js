@@ -76,7 +76,7 @@
       }, 10000);
       if (clock.tab === 1) {
         var time = el("div", "time", "", p.body), a = el("div", "half", null, p.body), b = el("div", "half", null, p.body), laps = el("div", "laps", null, p.body); a.style.marginLeft = b.style.marginLeft = "10px";
-        function total() { return clock.total + (clock.run ? Date.now() - clock.run : 0); }
+        var total = function () { return clock.total + (clock.run ? Date.now() - clock.run : 0); };
         OS.button(a, "big " + (clock.run ? "red" : "green"), clock.run ? "停止" : "開始", function () { if (clock.run) { clock.total = total(); clock.run = 0; } else clock.run = Date.now(); draw(); }).style.margin = "0 0 12px";
         OS.button(b, "big", clock.run ? "ラップ" : "リセット", function () { if (clock.run) clock.laps.unshift(total()); else { clock.total = 0; clock.laps = []; } draw(); }).style.margin = "0 0 12px";
         clock.laps.forEach(function (l, i) { var r = el("div", "", stop(l - (clock.laps[i + 1] || 0), true), laps); el("b", "", "ラップ" + (clock.laps.length - i), r); });
@@ -156,7 +156,7 @@
     }
     function general() {
       var p = OS.pane("", "一般", back); p.body.className += " stripe";
-      OS.group(p.body, [{ text: "バージョン", value: "0.1.0" }, { text: "内蔵アプリ", value: Object.keys(OS.apps).filter(function (k) { return !OS.apps[k].other; }).length }, { text: "メモ", value: OS.load("memos", []).length + "件" }], "情報", "iPhone OS 3の時代を懐かしむために作った非公式の作品です。Appleとは関係ありません。");
+      OS.group(p.body, [{ text: "バージョン", value: "0.1.1" }, { text: "内蔵アプリ", value: Object.keys(OS.apps).filter(function (k) { return !OS.apps[k].other; }).length }, { text: "メモ", value: OS.load("memos", []).length + "件" }], "情報", "iPhone OS 3の時代を懐かしむために作った非公式の作品です。Appleとは関係ありません。");
       OS.group(p.body, [{ text: "ホーム画面の配置をリセット", go: function () { OS.save("order", null); location.reload(); } }]);
       OS.group(p.body, [{ text: "すべての内容を消去", go: function () { OS.alert("すべて消去しますか？", "メモ、予定、設定が消えます。元には戻せません。", [{ text: "キャンセル" }, { text: "消去", go: function () { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("retro3-") === 0) localStorage.removeItem(k); }); location.reload(); } }]); } }]);
     }

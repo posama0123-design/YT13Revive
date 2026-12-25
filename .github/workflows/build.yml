@@ -29,6 +29,9 @@ jobs:
           /tmp/phone/bin/python phone/server/test_server.py -v
           /tmp/phone/bin/python midnight/server/test_midnight.py -v
 
+      - name: Check the pages that run on iOS 9
+        run: node --expose-internals common/es5check.js retro3/Resources/www/*.js retro3/Resources/www/index.html midnight/web/net.js midnight/web/op.html
+
       - name: Install Theos
         run: |
           sudo apt-get update -qq
