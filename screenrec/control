@@ -1,0 +1,9 @@
+Package: com.yt13revive.screenrec
+Name: Screen Rec 9
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Records the iPhone screen to a video on iOS 9 (beta). Video only, no sound.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Multimedia
+Depends: mobilesubstrate, firmware (>= 9.0), firmware (<< 11.0)

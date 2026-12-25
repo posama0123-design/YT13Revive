@@ -56,7 +56,7 @@ jobs:
       - name: Build the packages
         run: |
           mkdir debs
-          for project in tweak discord twitter phone/ios; do
+          for project in tweak discord twitter phone/ios screenrec; do
             make -C "$project" package FINALPACKAGE=1
             cp "$project"/packages/*.deb debs/
           done
