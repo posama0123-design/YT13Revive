@@ -3,6 +3,6 @@ __pycache__/
 .venv/
 server/config.json
 server/dump/
-tweak/.theos/
-tweak/packages/
+.theos/
+packages/
 repo/public/

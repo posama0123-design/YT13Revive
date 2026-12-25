@@ -27,7 +27,7 @@ from .playback import Playback, Unplayable, itag
 log = logging.getLogger("ytrelay")
 PROTOBUF = "application/x-protobuf"
 HLS = "application/vnd.apple.mpegurl"
-DISCOVERY_ASK, DISCOVERY_ANSWER = b"YT13REVIVE?", b"YT13REVIVE!"
+DISCOVERY_ASK, DISCOVERY_ANSWER, REMOTE_LOG = b"YT13REVIVE?", b"YT13REVIVE!", b"YT13LOG "
 IMAGE_HOSTS = (".ytimg.com", ".ggpht.com", ".googleusercontent.com")
 MAX_BODY = 4 * 1024 * 1024
 # 分離形式のURLに使う架空のホスト。アプリ内の通信なのでTweakがここへ転送し、ATSの影響を受けない
@@ -523,15 +523,27 @@ class Handler(BaseHTTPRequestHandler):
                 "<p>Cydiaに追加するソース: <b>http://%s/repo/</b></p>" % (self.host(), self.host()))
 
 
+def on_datagram(data, port):
+    """「サーバーはどこ?」には答えを返し、Discord用Tweakの記録は画面に出す。"""
+    if data == DISCOVERY_ASK:
+        return DISCOVERY_ANSWER + str(port).encode()
+    if data.startswith(REMOTE_LOG):
+        text = data[len(REMOTE_LOG):].decode("utf-8", "replace")
+        log.info("%s", re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", text))
+    return None
+
+
 def discovery(port):
-    """iPhoneがLANに流す「サーバーはどこ?」に答える。"""
+    """iPhoneからLANに届くUDPを受け取る。"""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("0.0.0.0", port))
     while True:
         try:
-            data, addr = s.recvfrom(64)
-            if data == DISCOVERY_ASK and ipaddress.ip_address(addr[0]).is_private:
-                s.sendto(DISCOVERY_ANSWER + str(port).encode(), addr)
+            data, addr = s.recvfrom(8192)
+            if ipaddress.ip_address(addr[0]).is_private:
+                answer = on_datagram(data, port)
+                if answer:
+                    s.sendto(answer, addr)
         except OSError:   # Windowsでは相手が受信をやめるとここに来る
             time.sleep(0.1)
 

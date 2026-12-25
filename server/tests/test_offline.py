@@ -24,7 +24,7 @@ except ImportError:   # この中のテストでは動画の取り出しを使�
 
 import build_repo  # noqa: E402
 from ytrelay import config, pb, render  # noqa: E402
-from ytrelay.app import Service, make_server  # noqa: E402
+from ytrelay.app import Service, make_server, on_datagram  # noqa: E402
 from ytrelay.innertube import items_of, last_token  # noqa: E402
 from ytrelay.playback import Playback, is_media_host, mp4_ranges  # noqa: E402
 
@@ -185,6 +185,15 @@ class Http(unittest.TestCase):
         with socket.create_connection(("127.0.0.1", self.port), 5) as s:
             s.sendall(b"POST /log HTTP/1.1\r\nHost: x\r\nContent-Length: 99999999999\r\n\r\n")
             self.assertIn(b"502", s.recv(64))
+
+
+class Datagram(unittest.TestCase):
+    def test_discovery_and_remote_log(self):
+        self.assertEqual(on_datagram(b"YT13REVIVE?", 8013), b"YT13REVIVE!8013")
+        self.assertIsNone(on_datagram(b"junk", 8013))
+        with self.assertLogs("ytrelay", "INFO") as seen:
+            self.assertIsNone(on_datagram("YT13LOG [Discord] 起動\x1b[2J".encode(), 8013))
+        self.assertEqual(seen.records[0].getMessage(), "[Discord] 起動 [2J")   # 制御文字は画面に出さない
 
 
 class Repository(unittest.TestCase):

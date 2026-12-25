@@ -49,18 +49,23 @@ jobs:
           ...
           EOF
 
-      - name: Build the package
-        run: make -C tweak package FINALPACKAGE=1
+      - name: Build the packages
+        run: |
+          mkdir debs
+          for project in tweak discord; do
+            make -C "$project" package FINALPACKAGE=1
+            cp "$project"/packages/*.deb debs/
+          done
 
       - name: Build the Cydia repository
         run: |
-          python3 repo/build_repo.py tweak/packages repo/public
+          python3 repo/build_repo.py debs repo/public
           cat repo/public/Packages
 
       - uses: actions/upload-artifact@v7
         with:
           name: deb
-          path: tweak/packages/*.deb
+          path: debs/*.deb
           if-no-files-found: error
 
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
