@@ -13,10 +13,8 @@
 #define DR_VERSION "0.1.0"
 #import "../common/RemoteLog.h"
 #import <Security/Security.h>
+#import <dlfcn.h>
 #import "ISRGRootX1.h"
-
-// CydiaSubstrate
-extern void MSHookFunction(void *symbol, void *replacement, void **original);
 
 #pragma mark - 証明書
 
@@ -40,6 +38,16 @@ static OSStatus TWCreate(CFTypeRef certificates, CFTypeRef policies, SecTrustRef
         SecTrustSetAnchorCertificatesOnly(*trust, false);
     }
     return status;
+}
+
+/// 証明書の検査を始める関数を差し替える。CydiaSubstrateは脱獄環境のものを実行時に読み込む
+static BOOL TWAddRoots(void) {
+    void *substrate = dlopen("/usr/lib/libsubstrate.dylib", RTLD_NOW);
+    void (*hook)(void *, void *, void **) = substrate ? dlsym(substrate, "MSHookFunction") : NULL;
+    if (!hook)
+        return NO;
+    hook((void *)SecTrustCreateWithCertificates, (void *)TWCreate, (void **)&TWOriginalCreate);
+    return TWOriginalCreate != NULL;
 }
 
 /// iOSの通常の検査（発行元、期限、ホスト名）に通るか
@@ -170,8 +178,7 @@ static void TWFixPictureURL(NSString *name) {
 
 __attribute__((constructor)) static void TWStart(void) {
     @autoreleasepool {
-        MSHookFunction((void *)SecTrustCreateWithCertificates, (void *)TWCreate, (void **)&TWOriginalCreate);
-
+        BOOL ready = TWAddRoots();
         IMP unused = NULL;
         DRReplace(NSClassFromString(@"TNUTLSTrustEvaluator"), @"_isPinnedCertificateChain:", (IMP)TWIsPinned, &unused);
         DRReplace(object_getClass([NSURLSession class]), @"sessionWithConfiguration:delegate:delegateQueue:",
@@ -179,7 +186,7 @@ __attribute__((constructor)) static void TWStart(void) {
         for (NSString *name in @[ @"displayURL", @"originalDisplayURL", @"accessibilityText" ])
             TWFixPictureURL(name);
 
-        DRLog(@"追加した証明書 %lu 個", (unsigned long)TWExtraRoots().count);
+        DRLog(@"証明書の追加: %@（%lu個）", ready ? @"成功" : @"失敗", (unsigned long)TWExtraRoots().count);
         DRBegin();
     }
 }
