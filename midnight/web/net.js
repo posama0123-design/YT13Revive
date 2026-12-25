@@ -18,8 +18,8 @@ function Midnight(role, on) {
 
   function entrance(problem) {
     open(true);
-    el("h1", "真夜中オペレーター", panel);
-    el("p", role === "play" ? "あなたは探検者。暗い建物の中を歩きます。" : "あなたはオペレーター。監視室から探検者を助けます。", panel);
+    el("h1", role === "duo" ? "真夜中オペレーター2" : "真夜中オペレーター", panel);
+    el("p", role === "duo" ? "ふたりの探検者。地図も監視室もありません。頼れるのは、相棒の声だけです。" : role === "play" ? "あなたは探検者。暗い建物の中を歩きます。" : "あなたはオペレーター。監視室から探検者を助けます。", panel);
     if (problem) el("p", problem, panel).className = "problem";
     var input = el("input", "", panel);
     input.type = "tel"; input.maxLength = 4; input.placeholder = "部屋番号（4桁）"; input.setAttribute("aria-label", "部屋番号");
@@ -56,12 +56,12 @@ function Midnight(role, on) {
     if (result) {
       el("h1", result.win ? (result.last ? "全夜クリア！" : "脱出成功") : "全滅…", panel);
       el("p", result.win ? result.night + "日目の夜を" + Math.floor(result.time / 60) + "分" + result.time % 60 + "秒で抜け出しました。" +
-        (result.last ? "見事な連携でした。" : "次の夜は広く、幽霊も増えます。") : "3回捕まってしまいました。声をかけ合って、もう一度。", panel);
+        (result.last ? "見事な連携でした。" : "次の夜は広く、幽霊も増えます。") : (role === "duo" ? "助けが間に合いませんでした。" : "3回捕まってしまいました。") + "声をかけ合って、もう一度。", panel);
     } else el("h1", m.night + "日目の夜", panel);
     var number = el("p", "部屋番号 ", panel);
     el("b", room, number);
-    var other = role === "play" ? m.op : m.play, name = role === "play" ? "オペレーター" : "探検者";
-    if (!other) {
+    var name = role === "duo" ? "相棒" : role === "play" ? "オペレーター" : "探検者";
+    if (!m.full) {
       el("p", name + "を待っています。相手にこの部屋番号を伝えてください。", panel);
     } else {
       button(result && !result.win ? "もう一度" : "始める", panel, function () { send({ t: "start" }); });
@@ -73,7 +73,7 @@ function Midnight(role, on) {
     if (m.t === "error") { wanted = false; room = ""; ws.close(); return entrance(m.m); }
     if (m.t === "joined") { room = m.room; try { history.replaceState(null, "", "#" + room); } catch (e) {} return; }
     if (m.t === "lobby") {
-      if (m.playing && m.play && m.op) return;          // 続きの画面はこの後の map で始まる
+      if (m.playing && m.full) return;          // 続きの画面はこの後の map で始まる
       if (m.playing) {
         if (on.pause) on.pause();
         open(true);

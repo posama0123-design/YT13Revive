@@ -44,7 +44,7 @@ class Game:
 
     # ------------------------------------------------------------ 迷路
 
-    def _build(self):
+    def _maze(self):
         n, rng = self.size, self.rng
         self.grid = [[1] * n for _ in range(n)]
         self.start = (1, 1)
@@ -66,6 +66,9 @@ class Game:
                 if (x + y) % 2 and self.grid[y][x] and rng.random() < .16:
                     self.grid[y][x] = 0
 
+    def _build(self):
+        self._maze()
+        n, rng = self.size, self.rng
         self.doors = {}
         far = self.distances(self.start)
         cells = [c for c in far if c[0] % 2 and c[1] % 2 and c != self.start]
@@ -220,12 +223,16 @@ class Game:
         elif g.mode == "lure" or g.mode == "chase" and self.time > g.until:
             g.mode = "wander"
 
-        left = dt * (2.1 + .2 * self.night if g.mode == "chase" else 1.8 if g.mode == "lure" else 1.0 + .15 * self.night)
+        speed = 2.1 + .2 * self.night if g.mode == "chase" else 1.8 if g.mode == "lure" else 1.0 + .15 * self.night
+        self._advance(g, speed * dt, to_player if g.mode == "chase" else to_lure if g.mode == "lure" else None)
+
+    def _advance(self, g, left, goal):
+        """left マス分だけ進める。goal は目的地までの歩数の表で、なければさまよう。"""
         while left > 0:
             if g.next and not self.open_at(*g.next):
                 g.next = None   # 目の前で扉が閉まったので、引き返す
             if not g.next:
-                g.next = self._choose(g, to_player if g.mode == "chase" else to_lure if g.mode == "lure" else None)
+                g.next = self._choose(g, goal)
             dx, dy = g.next[0] + .5 - g.x, g.next[1] + .5 - g.y
             way = math.hypot(dx, dy)
             if way <= left:

@@ -1,5 +1,6 @@
 """ルールと部屋のテスト。最後は2人分の操作をまねて、実際に脱出できるかを確かめる。"""
 import asyncio
+import math
 import os
 import random
 import sys
@@ -9,7 +10,8 @@ from aiohttp import ClientSession, web
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
-from game import COST, Game  # noqa: E402
+from duo import BLEED, Duo  # noqa: E402
+from game import COST, Game, Ghost  # noqa: E402
 
 
 def quiet(night=1, seed=1):
@@ -141,6 +143,201 @@ class Rules(unittest.TestCase):
         self.assertNotIn("p", game.view_explorer())
 
 
+def stroll(game, side, goal, dt=1 / 10, limit=2000):
+    """2作目の探検者を、goalのマスの中心まで歩かせる。道がなければ False"""
+    p, known = game.players[side], {}
+    for _ in range(limit):
+        if game.result:
+            return True
+        here, shut = p.cell, tuple(game.doors.values())
+        if shut not in known:          # 格子が動いたときだけ、道を調べ直す
+            known[shut] = game.distances(goal)
+        far = known[shut]
+        if here not in far:
+            return False
+        tx, ty = here[0] + .5, here[1] + .5
+        if here != goal:
+            nx, ny = min(((here[0] + dx, here[1] + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                          if (here[0] + dx, here[1] + dy) in far), key=far.get)
+            # 進む向きに対して横にずれているうちは、先にマスの中心へ寄せる
+            if (abs(p.y - ty) if nx != here[0] else abs(p.x - tx)) < .05:
+                tx, ty = nx + .5, ny + .5
+        way = math.hypot(tx - p.x, ty - p.y)
+        if here == goal and way < .1:
+            return True
+        go = min(way, 1.9 * dt)
+        game.step(dt)
+        if game.result:
+            return True
+        if not game.move(side, p.x + (tx - p.x) / way * go, p.y + (ty - p.y) / way * go, 0, False):
+            return False
+    return False
+
+
+def calm(night, seed):
+    game = Duo(night, random.Random(seed))
+    game.ghosts = []
+    way, known = game.distances, {}
+
+    def distances(goal):               # 同じ計算を何度もしないよう、結果を覚えておく
+        key = goal, tuple(game.doors.values())
+        if key not in known:
+            known[key] = way(goal)
+        return known[key]
+    game.distances = distances
+    return game
+
+
+class DuoRules(unittest.TestCase):
+    def test_every_night_can_be_finished_by_working_together(self):
+        """幽霊のいない盤面を、2人の協力だけで最後まで遊べることを確かめる"""
+        for night in (1, 2, 3):
+            for seed in range(8):
+                game = calm(night, seed)
+                self.assertGreaterEqual(len(game.gates), 1, "協力の仕掛けがない")
+                for i in range(game.need):
+                    b = game.players["b"]
+                    if b.carry is not None:               # 待っている間に拾った分は、自分で運ぶ
+                        self.assertTrue(stroll(game, "b", game.box))
+                        game.step(.05)
+                    if game.fuse_state[i] == 2:
+                        continue
+                    spot = game.fuses[i]
+                    gate = next((g for g in game.gates if g[1] == spot), None)
+                    if gate:
+                        self.assertFalse(stroll(game, "a", spot), "1人で入れてしまう")
+                        self.assertTrue(stroll(game, "b", gate[2]))
+                        game.step(.05)
+                    self.assertTrue(stroll(game, "a", spot), (night, seed, i))
+                    game.step(.05)
+                    self.assertTrue(stroll(game, "a", game.box), "閉じ込められた")
+                    game.step(.05)
+                    if game.fuse_state[i] != 2:           # 途中で別のヒューズを拾っていたら、もう一度
+                        self.assertTrue(stroll(game, "b", gate[2]) if gate else True)
+                        self.assertTrue(stroll(game, "a", spot))
+                        game.step(.05)
+                        self.assertTrue(stroll(game, "a", game.box))
+                        game.step(.05)
+                if game.players["b"].carry is not None:
+                    self.assertTrue(stroll(game, "b", game.box))
+                    game.step(.05)
+                self.assertEqual(game.fuse_state, [2] * game.need)
+                self.assertTrue(stroll(game, "a", game.exit))
+                game.step(.05)
+                self.assertIsNone(game.result)            # 1人だけでは出られない
+                self.assertTrue(stroll(game, "b", game.exit))
+                game.step(.05)
+                self.assertEqual(game.result, "win")
+
+    def test_one_fuse_at_a_time_and_it_drops_when_caught(self):
+        game = calm(1, 2)
+        a = game.players["a"]
+        a.x, a.y = game.fuses[1][0] + .5, game.fuses[1][1] + .5
+        game.step(.01)
+        self.assertEqual((a.carry, game.fuse_state[1]), (1, 1))
+        a.x, a.y = game.fuses[2][0] + .5, game.fuses[2][1] + .5
+        game.step(.01)
+        self.assertEqual(game.fuse_state[2], 0)
+        game._fall("a", Ghost((1, 1)))
+        self.assertEqual((a.carry, game.fuse_state[1], game.fuses[1]), (None, 0, a.cell))
+        self.assertFalse(game.move("a", a.x, a.y, 0, False))
+        self.assertFalse(any(game.doors.values()) and game.step(.01))
+        game.step(.01)
+        self.assertFalse(any(game.doors.values()), "倒れている間は格子が開く")
+
+    def test_rescue_bleeding_and_both_down(self):
+        game = calm(1, 3)
+        game._fall("a", Ghost((1, 1)))
+        for _ in range(60):
+            game.step(.1)
+        self.assertFalse(game.players["a"].up)            # 近くにいるだけでは助からない
+        game.use("b", "help", True)
+        for _ in range(35):
+            game.step(.1)
+        self.assertTrue(game.players["a"].up)
+        game.use("b", "help", False)
+        game.charms = 0
+        game._fall("b", Ghost((1, 1)))
+        for _ in range(int(BLEED * 10) + 5):
+            game.step(.1)
+        self.assertEqual(game.result, "lose")
+
+    def test_charm_gives_one_more_chance(self):
+        game = calm(1, 3)
+        a, b = game.players.values()
+        game.fuse_state[0], game.fuse_state[1], a.carry = 2, 1, 1
+        a.x, a.y = game.exit[0] + .5, game.exit[1] + .5
+        for last in (False, True):
+            game._fall("a", Ghost((1, 1)))
+            game._fall("b", Ghost((1, 1)))
+            game.step(.1)
+            self.assertEqual(game.result, "lose" if last else None)
+            if not last:
+                self.assertEqual((a.cell, b.cell, a.up, b.up, game.charms), (game.start, game.start, True, True, 0))
+                self.assertEqual((game.fuse_state[:2], game.fuses[1]), ([2, 0], game.exit))
+                self.assertTrue(game.move("a", a.x + .05, a.y, 0, False))
+
+    def test_statue_moves_only_when_unwatched(self):
+        game = calm(1, 5)
+        far = game.distances(game.start)
+        spot = next(c for c, d in far.items() if d == 2)
+        statue = Ghost(spot)
+        statue.kind = "statue"
+        game.charms = 0
+        game.ghosts = [statue]
+        for p in game.players.values():
+            p.safe_until = 0
+            p.angle = math.atan2(statue.y - p.y, statue.x - p.x)
+        if game.sees(1.5, 1.5, statue.x, statue.y):
+            for _ in range(30):
+                game.step(1 / 15)
+            self.assertEqual(statue.cell, spot)
+        for p in game.players.values():
+            p.light = False
+        for _ in range(40):
+            game.step(1 / 15)
+        self.assertTrue(any(not p.up for p in game.players.values()))
+
+    def test_listener_ignores_walking_but_hears_running(self):
+        game = calm(1, 6)
+        far = game.distances(game.start)
+        listener = Ghost(next(c for c, d in far.items() if d == 8))
+        listener.kind = "listener"
+        game.ghosts = [listener]
+        for p in game.players.values():
+            p.safe_until = 0
+        game.step(.05)
+        self.assertEqual(listener.mode, "wander")
+        game.players["a"].running, game.players["a"].moved_at = True, game.time
+        game.step(.05)
+        self.assertEqual(listener.mode, "chase")
+
+    def test_battery_light_chalk_and_view(self):
+        game = calm(2, 7)
+        for _ in range(100):
+            game.step(.1)
+        self.assertLess(game.players["a"].battery, 95)
+        before = game.players["b"].battery
+        game.use("b", "light")
+        game.step(1)
+        self.assertEqual(game.players["b"].battery, before)
+        for _ in range(3):
+            game.use("a", "chalk")
+        self.assertEqual(len(game.chalks), 1)             # 同じ場所には1つだけ
+        game.use("a", "call")
+        self.assertEqual(game.view("b")["mate"][6], 1)
+        self.assertEqual(game.view("a")["mate"][3], 0)    # bは灯りを消している
+
+    def test_ghosts_stay_in_the_corridors(self):
+        for seed in range(10):
+            game = Duo(3, random.Random(seed))
+            self.assertEqual(len(game.ghosts), 4)
+            for _ in range(200):
+                game.step(1 / 15)
+                for g in game.ghosts:
+                    self.assertFalse(game.grid[int(g.y)][int(g.x)])
+
+
 class Rooms(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.runner = web.AppRunner(server.make_app())
@@ -193,8 +390,25 @@ class Rooms(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.until(b, "map"))["grid"], m["grid"])
         await self.until(a, "s")
 
+    async def test_duo_room(self):
+        a, joined = await self.join("duo")
+        code = joined["room"]
+        self.assertEqual(joined["role"], "a")
+        self.assertIn("もう一方", (await self.join("op", code))[1]["m"])
+        b, second = await self.join("duo", code)
+        self.assertEqual(second["role"], "b")
+        self.assertIn("いっぱい", (await self.join("duo", code))[1]["m"])
+        await a.send_json({"t": "start"})
+        self.assertEqual((await self.until(b, "map"))["side"], "b")
+        await b.send_json({"t": "use", "k": "light"})
+        for junk in ({"t": "use"}, {"t": "use", "k": 5}, {"t": "move"}, {"t": "act", "k": "door"}):
+            await b.send_json(junk)
+        for _ in range(6):
+            state = await self.until(a, "s")
+        self.assertEqual(state["mate"][3], 0)
+
     async def test_pages(self):
-        for path in ("/", "/play", "/op", "/net.js"):
+        for path in ("/", "/play", "/op", "/duo", "/net.js", "/explore.js"):
             async with self.session.get(self.url + path) as r:
                 self.assertEqual(r.status, 200, path)
 
