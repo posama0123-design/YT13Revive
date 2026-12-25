@@ -1,6 +1,6 @@
-# 4s(armv7)と、iOS 9の64bit機(arm64)の両方で動くようにする
+# 4sを含む32bit機専用。iOS 9.3 SDKには64bit用のシンボルが揃っていない
 TARGET := iphone:clang:9.3:9.0
-ARCHS = armv7 arm64
+ARCHS = armv7
 INSTALL_TARGET_PROCESSES = YouTube
 # iOS 9のdpkgで確実に展開できる圧縮形式にする
 THEOS_PLATFORM_DEB_COMPRESSION_TYPE = gzip
