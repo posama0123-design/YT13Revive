@@ -43,14 +43,7 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 3. `start.bat` を実行します。初回は必要な部品を自動で入れます。
 4. 表示された2つのアドレスを控えます。
 
-### 2. GitHubで公開する
-
-1. GitHubに空のリポジトリを作り、このフォルダの中身を `main` ブランチに送ります。
-2. リポジトリの **Settings → Pages → Source** を **GitHub Actions** にします。
-3. **Actions** タブで「Build and publish」を実行します。成功すると `https://ユーザー名.github.io/リポジトリ名/` がCydiaリポジトリになります。
-4. `server/config.example.json` を `server/config.json` という名前でコピーし、`repo_url` にそのURLを書いてサーバーを起動し直します。
-
-### 3. iPhoneに入れる
+### 2. iPhoneに入れる
 
 1. iPhoneをPCと同じWi-Fiにつなぎます。
 2. Cydiaの **ソース → 編集 → 追加** で、サーバーに表示された `http://PCのアドレス:8013/repo/` を追加します。
@@ -73,8 +66,12 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 | `feed_card` | `"context"` | ホームが空に見えるときは `"compact"` を試す |
 | `home_queries` | 音楽など6語 | ホームは、これらの語の「今週の人気動画」を混ぜて作る |
 | `subscriptions` | なし | 登録チャンネル欄に出す `@ハンドル` かチャンネルID |
-| `repo_url` | なし | GitHub PagesのURL |
+| `repo_url` | このリポジトリのPages | Cydiaに中継する配布元のURL |
 | `dump` | `false` | 調査用に通信内容を `server/dump` に保存する |
+
+## 自分のリポジトリで公開する場合
+
+フォークして手を加えるときは、リポジトリの **Settings → Pages → Source** を **GitHub Actions** にします。`main` に送るたびにdebのビルドと公開が自動で行われます。公開先のURLは `server/config.json` の `repo_url` に書きます。書き方は `server/config.example.json` を参照してください。
 
 ## うまくいかないとき
 

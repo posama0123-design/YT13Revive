@@ -24,8 +24,8 @@ DEFAULTS = {
     "trending_queries": ["話題", "新曲 MV", "スポーツ", "お笑い", "テクノロジー"],
     # 登録チャンネル欄に出すチャンネル（UC...で始まるID か @ハンドル）
     "subscriptions": [],
-    # GitHub Pagesのリポジトリ URL。/repo/ で中継する（例 https://ユーザー名.github.io/リポジトリ名/）
-    "repo_url": "",
+    # /repo/ で中継するGitHub PagesのURL。フォークした場合は自分のURLに変える
+    "repo_url": "https://posama0123-design.github.io/YT13Revive/",
     # 不具合調査用: アプリの要求と応答を server/dump に保存する
     "dump": False,
 }

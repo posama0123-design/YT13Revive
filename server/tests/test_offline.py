@@ -115,7 +115,7 @@ class Formats(unittest.TestCase):
 class Http(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = make_server(dict(config.DEFAULTS), "127.0.0.1", 0)
+        cls.server = make_server(dict(config.DEFAULTS, repo_url=""), "127.0.0.1", 0)
         cls.port = cls.server.server_address[1]
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
