@@ -1,6 +1,6 @@
 Package: com.yt13revive.discord
 Name: Discord 9 Revive
-Version: 0.1.0
+Version: 0.1.1
 Architecture: iphoneos-arm
 Description: Helps the last official Discord app for iOS 9 log in and chat (beta).
  Text chat only. Voice calls are not supported.

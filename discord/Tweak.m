@@ -1,10 +1,11 @@
 // Discord 9 Revive: iOS 9で動く最後の公式Discordアプリを、ログインとチャットに使えるようにする。
 //
-// 通信には手を加えない。アプリは今までどおりDiscordへ直接HTTPSで接続し、PCは経由しない。
-// このTweakがするのは次の3つだけ。
+// アプリは今までどおりDiscordへ直接HTTPSで接続し、PCは経由しない。
+// このTweakがするのは次の4つだけ。
 //   1. ログインに失敗した理由を画面に出す（古いアプリが表示できない種類の理由があるため）
 //   2. JavaScriptのエラーでアプリごと落ちるのを防ぐ（新しい種類のデータを読めないときに起きる）
 //   3. 不具合の記録を残し、同じLANにPCのサーバーがあれば送る
+//   4. ログインの要求にある古い項目名 email を、今のDiscordが求める login に直す
 // 記録には、パスワード、トークン、本文、ヘッダーを含めない。IDやメールアドレスも伏せる。
 // ただしJavaScriptのエラー文は残すため、そこに画面の文字の断片が混ざることはありうる。
 
@@ -17,7 +18,7 @@
 #import <unistd.h>
 
 #define DR_PORT 8013
-#define DR_VERSION "0.1.0"
+#define DR_VERSION "0.1.1"
 
 #pragma mark - 記録
 
@@ -171,6 +172,19 @@ static void DRAlert(NSString *title, NSString *message, NSString *copyText) {
 
 #pragma mark - ログインの失敗理由
 
+/// 古いAPIの形 {"password": ["Password does not match."]} から理由を集める
+static void DRCollectFieldErrors(NSDictionary *answer, NSMutableArray *codes, NSMutableArray *messages) {
+    for (NSString *field in answer) {
+        if (![answer[field] isKindOfClass:[NSArray class]])
+            continue;
+        for (id message in answer[field])
+            if ([message isKindOfClass:[NSString class]]) {
+                [codes addObject:[NSString stringWithFormat:@"%@: %@", field, message]];
+                [messages addObject:message];
+            }
+    }
+}
+
 /// {"errors": {"login": {"_errors": [{"code", "message"}]}}} の入れ子から理由を集める
 static void DRCollectErrors(id node, NSMutableArray *codes, NSMutableArray *messages) {
     if ([node isKindOfClass:[NSArray class]]) {
@@ -192,12 +206,13 @@ static void DRExplainLogin(NSInteger status, NSData *body) {
     NSDictionary *answer = [json isKindOfClass:[NSDictionary class]] ? json : @{};
     NSMutableArray *codes = [NSMutableArray array], *messages = [NSMutableArray array];
     DRCollectErrors(answer[@"errors"], codes, messages);
-    NSString *reason;
+    DRCollectFieldErrors(answer, codes, messages);
+    NSString *all = [codes componentsJoinedByString:@" "].lowercaseString, *reason;
     if (answer[@"captcha_key"]) {
         [codes addObject:@"captcha"];
         reason = @"Discordが画像認証を求めました。この古いアプリでは認証画面を表示できないことがあります。\n\n"
                  @"同じWi-Fiにつないだパソコンやスマホの公式Discordで一度ログインし、しばらくしてからもう一度試してください。";
-    } else if ([[codes componentsJoinedByString:@" "] rangeOfString:@"VERIFICATION"].location != NSNotFound) {
+    } else if ([all rangeOfString:@"verification"].location != NSNotFound || [all rangeOfString:@"new login location"].location != NSNotFound) {
         reason = @"Discordが、新しい場所からのログインを確認しています。届いたメールのリンクを開いて許可してから、もう一度ログインしてください。";
     } else if (status == 429) {
         reason = @"ログインの回数が多すぎるため、一時的に止められています。時間をおいてから試してください。続けて試すと、アカウントが制限されるおそれがあります。";
@@ -223,6 +238,30 @@ static void DRReplace(Class owner, NSString *name, IMP replacement, IMP *origina
     *original = method_getImplementation(method);
     if (!class_addMethod(owner, selector, replacement, method_getTypeEncoding(method)))
         method_setImplementation(method, replacement);
+}
+
+/// 今のDiscordは、メールアドレスを login という名前で受け取る。2.3.6は email で送るので名前だけ直す
+static NSURLRequest *DRFixLogin(NSURLRequest *request) {
+    if (![request.URL.path hasSuffix:@"/auth/login"] || !request.HTTPBody)
+        return request;
+    id json = [NSJSONSerialization JSONObjectWithData:request.HTTPBody options:NSJSONReadingMutableContainers error:NULL];
+    if (![json isKindOfClass:[NSMutableDictionary class]] || !json[@"email"] || json[@"login"])
+        return request;
+    json[@"login"] = json[@"email"];
+    [json removeObjectForKey:@"email"];
+    NSData *body = [NSJSONSerialization dataWithJSONObject:json options:0 error:NULL];
+    if (!body)
+        return request;
+    NSMutableURLRequest *fixed = [request mutableCopy];
+    fixed.HTTPBody = body;
+    [fixed setValue:[NSString stringWithFormat:@"%lu", (unsigned long)body.length] forHTTPHeaderField:@"Content-Length"];
+    DRLog(@"ログインの項目名を直しました");
+    return fixed;
+}
+
+static id (*DROriginalSend)(id, SEL, NSURLRequest *, id);
+static id DRSend(id self, SEL _cmd, NSURLRequest *request, id delegate) {
+    return DROriginalSend(self, _cmd, DRFixLogin(request), delegate);
 }
 
 static char DRBodyKey;
@@ -326,6 +365,7 @@ __attribute__((constructor)) static void DRStart(void) {
               [bundle objectForInfoDictionaryKey:@"CFBundleVersion"], [UIDevice currentDevice].systemVersion);
 
         Class http = NSClassFromString(@"RCTHTTPRequestHandler");
+        DRReplace(http, @"sendRequest:withDelegate:", (IMP)DRSend, (IMP *)&DROriginalSend);
         DRReplace(http, @"URLSession:dataTask:didReceiveData:", (IMP)DRData, (IMP *)&DROriginalData);
         DRReplace(http, @"URLSession:task:didCompleteWithError:", (IMP)DRComplete, (IMP *)&DROriginalComplete);
 
