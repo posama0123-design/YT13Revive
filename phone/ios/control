@@ -1,6 +1,6 @@
 Package: com.yt13revive.netphone
 Name: NetPhone
-Version: 0.1.0
+Version: 0.2.0
 Architecture: iphoneos-arm
 Description: Call PCs and other iPhones with made-up numbers through your own relay server (beta).
  Not a real phone service. It cannot call real numbers or emergency services.

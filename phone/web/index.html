@@ -2,72 +2,121 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NetPhone</title>
 <style>
-:root {
-  --room: #d9e0dc; --body: #2c8457; --edge: #1d5f3d; --lcd: #c9d6bd; --ink: #17251b; --dim: #4d5f50;
-  --key: #eef1ef; --key-edge: #a9b5ae; --go: #1d6fd1; --stop: #c5342a; --on-body: #f2f8f4;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --room: #101613; --body: #22694a; --edge: #123f2a; --lcd: #aebf9f; --key: #d5dbd7; --key-edge: #7f8c85; }
-}
+:root { --blue: #007aff; --green: #4cd964; --red: #ff3b30; --line: #c8c7cc; --gray: #8e8e93; color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
-  margin: 0; display: grid; place-items: center; padding: 16px; background: var(--room); color: var(--ink);
-  font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+  margin: 0; display: grid; place-items: center; background: #e5e5ea; color: #000;
+  font-family: "SF Pro Display", "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
 }
-main { width: 100%; max-width: 340px; padding: 18px; background: var(--body); border-bottom: 8px solid var(--edge); border-radius: 22px; }
-.mine { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--on-body); font-size: 14px; }
-.mine button { background: none; border: 0; padding: 4px 0; color: inherit; font: 600 21px/1.2 ui-monospace, Consolas, monospace; cursor: pointer; }
-.mine button:disabled { cursor: default; opacity: .7; }
-.lcd { margin: 12px 0 16px; padding: 12px 14px; min-height: 92px; background: var(--lcd); border-radius: 8px; }
-#entry { min-height: 40px; font: 600 32px/40px ui-monospace, Consolas, monospace; text-align: right; overflow-wrap: anywhere; }
-#status { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
-.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.key {
-  height: 54px; border: 0; border-bottom: 4px solid var(--key-edge); border-radius: 12px; background: var(--key); color: var(--ink);
-  font: 600 24px/1 ui-monospace, Consolas, monospace; cursor: pointer; touch-action: manipulation;
-}
-.key:active { border-bottom-width: 1px; transform: translateY(3px); }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-.actions button { height: 54px; border: 0; border-radius: 12px; color: #fff; font-family: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
-.go { background: var(--go); } .stop { background: var(--stop); } .plain { background: var(--edge); }
-.wide { grid-column: 1 / -1; }
-button:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+svg.solid { fill: currentColor; stroke-width: 1; }
 [hidden] { display: none !important; }
-.ringing .lcd { animation: ring 1s steps(2) infinite; }
-@keyframes ring { 50% { background: #ffe28a; } }
-@media (prefers-reduced-motion: reduce) { .ringing .lcd { animation: none; background: #ffe28a; } .key:active { transform: none; } }
+#phone { position: relative; width: 100%; max-width: 375px; height: 100%; max-height: 667px; background: #fff; overflow: hidden; display: flex; flex-direction: column; }
+@media (min-width: 420px) and (min-height: 690px) { #phone { border-radius: 12px; box-shadow: 0 12px 40px rgb(0 0 0 / .18); } }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+#pad { align-items: center; justify-content: space-between; padding: 14px 0 12px; }
+#mine { font-size: 14px; min-height: 20px; color: var(--gray); }
+#mine:enabled { color: #000; }
+#entry { height: 48px; font-size: 38px; line-height: 48px; font-weight: 300; font-variant-numeric: tabular-nums; }
+#status { margin: 0; min-height: 20px; padding: 0 20px; font-size: 13px; line-height: 20px; color: var(--gray); text-align: center; }
+#keys, .bottom { display: grid; grid-template-columns: repeat(3, 75px); column-gap: 26px; row-gap: min(14px, 1.8vh); justify-items: center; align-items: center; }
+.key { width: min(75px, 11.2vh); height: min(75px, 11.2vh); border-radius: 50%; border: 1px solid #b4b4b9; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background .25s; }
+.key:active { background: #d1d1d6; transition: none; }
+.key b { font-weight: 300; font-size: 35px; line-height: 36px; }
+.key small { height: 11px; font-size: 10px; line-height: 11px; letter-spacing: .16em; margin-right: -.16em; }
+.key.sign b { font-size: 40px; line-height: 40px; }
+.round { width: min(75px, 11.2vh); height: min(75px, 11.2vh); border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.round svg { width: 38px; height: 38px; }
+.round:active { filter: brightness(.8); }
+.round:disabled { opacity: .4; cursor: default; }
+.green { background: var(--green); } .red { background: var(--red); } .red svg { transform: rotate(135deg); }
+#call { grid-column: 2; } #erase { grid-column: 3; color: var(--gray); padding: 14px; } #erase svg { width: 30px; height: 30px; }
+
+.bar { position: relative; height: 44px; border-bottom: 1px solid var(--line); background: #f7f7f7; display: grid; place-items: center; font-size: 17px; font-weight: 600; }
+#clear { position: absolute; right: 16px; font-weight: 400; color: var(--blue); }
+#list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+#list button { width: 100%; padding: 10px 16px 10px 0; margin-left: 16px; width: calc(100% - 16px); display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); text-align: left; }
+#list button:active { background: #d9d9d9; }
+#list b { flex: 1; font-size: 17px; font-weight: 600; } #list .missed b { color: var(--red); }
+#list small { display: block; font-size: 13px; font-weight: 400; color: var(--gray); }
+#list time { font-size: 14px; color: var(--gray); }
+#none { margin: auto; font-size: 20px; color: var(--gray); }
+nav { height: 49px; border-top: 1px solid var(--line); background: #f7f7f7; display: flex; }
+nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; color: #929292; }
+nav button[aria-selected=true] { color: var(--blue); } nav svg { width: 26px; height: 26px; } nav .dots svg { stroke-width: 4.2; }
+
+#talk { position: absolute; inset: 0; z-index: 1; color: #fff; background: linear-gradient(#46586b, #26323f 45%, #10161d); display: flex; flex-direction: column; align-items: center; padding: 56px 0 44px; }
+#peer { font-size: 36px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; }
+#state { font-size: 18px; font-weight: 300; line-height: 28px; margin: 0; }
+#options { margin: auto; display: flex; gap: 40px; }
+.option { display: grid; justify-items: center; gap: 8px; font-size: 14px; }
+.option span { width: 75px; height: 75px; border-radius: 50%; border: 1px solid rgb(255 255 255 / .75); display: grid; place-items: center; }
+.option svg { width: 34px; height: 34px; }
+.option[aria-pressed=true] span { background: #fff; color: #26323f; }
+.ends { width: 100%; display: flex; justify-content: space-around; padding: 0 30px; margin-top: auto; }
+#options:not([hidden]) + .ends { margin-top: 0; }
+.end { display: grid; justify-items: center; gap: 8px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .key { transition: none; } }
 </style>
 </head>
 <body>
 <main id="phone">
-  <div class="mine"><span>あなたの番号</span><button id="mine" type="button" disabled title="押すとコピー">---</button></div>
-  <div class="lcd">
+  <section class="view" id="pad">
+    <button id="mine" type="button" disabled title="押すとコピー">自分の番号: ---</button>
     <div id="entry" aria-label="入力した番号"></div>
-    <p id="status" role="status">サーバーに接続しています</p>
-  </div>
-  <div class="keys" id="keys"></div>
-  <div class="actions">
-    <button class="go" id="call" type="button">かける</button>
-    <button class="plain" id="erase" type="button">1文字消す</button>
-    <button class="go" id="answer" type="button" hidden>出る</button>
-    <button class="plain" id="mute" type="button" aria-pressed="false" hidden>マイクを切る</button>
-    <button class="stop" id="hangup" type="button" hidden>切る</button>
-  </div>
+    <p id="status" role="status"></p>
+    <div id="keys"></div>
+    <div class="bottom">
+      <button class="round green" id="call" type="button" aria-label="発信"><svg class="solid" viewBox="0 0 24 24"><path data-icon="handset"/></svg></button>
+      <button id="erase" type="button" aria-label="1文字消す"><svg viewBox="0 0 24 24"><path data-icon="erase"/></svg></button>
+    </div>
+  </section>
+  <section class="view" id="history" hidden>
+    <div class="bar">履歴<button id="clear" type="button">消去</button></div>
+    <ul id="list"></ul>
+    <p id="none">履歴はありません</p>
+  </section>
+  <nav role="tablist">
+    <button type="button" role="tab" id="tab-history" aria-selected="false"><svg viewBox="0 0 24 24"><path data-icon="clock"/></svg>履歴</button>
+    <button type="button" role="tab" id="tab-pad" class="dots" aria-selected="true"><svg viewBox="0 0 24 24"><path data-icon="dots"/></svg>キーパッド</button>
+  </nav>
+  <section id="talk" hidden>
+    <div id="peer"></div>
+    <p id="state" role="status"></p>
+    <div id="options"><button class="option" id="mute" type="button" aria-pressed="false"><span><svg viewBox="0 0 24 24"><path data-icon="mute"/></svg></span>消音</button></div>
+    <div class="ends">
+      <button class="end" id="hangup" type="button"><span class="round red"><svg class="solid" viewBox="0 0 24 24"><path data-icon="handset"/></svg></span><span id="hangup-name">終了</span></button>
+      <button class="end" id="answer" type="button"><span class="round green"><svg class="solid" viewBox="0 0 24 24"><path data-icon="handset"/></svg></span>応答</button>
+    </div>
+  </section>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const pretty = n => n.length > 3 ? n.slice(0, 3) + "-" + n.slice(3) : n;
+// iPhone版(phone/ios/main.m)と同じ図形
+const ICONS = {
+  handset: "M5.2 3.6 L8.4 3 L10.4 8 L8 9.9 C9.4 12.8 11.2 14.6 14.1 16 L16 13.6 L21 15.6 L20.4 18.8 C20 20.4 19 21 17.6 21 C9.8 20.6 3.4 14.2 3 6.4 C3 5 3.6 4 5.2 3.6 Z",
+  erase: "M8 5 L20 5 C21 5 21.5 5.5 21.5 6.5 L21.5 17.5 C21.5 18.5 21 19 20 19 L8 19 L2 12 Z M11.5 9 L17.5 15 M17.5 9 L11.5 15",
+  clock: "M21 12 C21 17 17 21 12 21 C7 21 3 17 3 12 C3 7 7 3 12 3 C17 3 21 7 21 12 Z M12 6.5 L12 12 L16 14",
+  dots: "M5 5 L5 5 M12 5 L12 5 M19 5 L19 5 M5 12 L5 12 M12 12 L12 12 M19 12 L19 12 M5 19 L5 19 M12 19 L12 19 M19 19 L19 19",
+  mute: "M12 3 C10.3 3 9 4.3 9 6 L9 11 C9 12.7 10.3 14 12 14 C13.7 14 15 12.7 15 11 L15 6 C15 4.3 13.7 3 12 3 Z M5.5 11 C5.5 14.8 8.2 17.5 12 17.5 C15.8 17.5 18.5 14.8 18.5 11 M12 17.5 L12 21 M4 3 L20 21"
+};
+document.querySelectorAll("[data-icon]").forEach(p => p.setAttribute("d", ICONS[p.dataset.icon]));
 const REASONS = {
   hangup: "通話が終わりました", rejected: "相手が電話に出ませんでした", busy: "相手は話し中です",
   notfound: "その番号は今つながっていません", timeout: "応答がありませんでした",
   lost: "接続が切れました", self: "自分の番号にはかけられません"
 };
-let state = "offline", entry = "", peer = "", started = 0, muted = false, retry = 1000, note = "", replaced = false;
+let state = "offline", entry = "", peer = "", mine = "", started = 0, muted = false, retry = 1000, note = "", replaced = false;
+let tab = "pad", current = null;
 let ws, audio, mic, player;
 
 // ---- 音声: 16kHz・μ-law・20msごと。変換はどちらも音声専用スレッドで行う
@@ -180,26 +229,61 @@ setInterval(() => {
   if (state === "calling") tone([400, 416], 1);
 }, 3000);
 
+// ---- 履歴（このブラウザの中だけに残す）
+const calls = () => { try { return JSON.parse(localStorage.getItem("netphone-calls")) || []; } catch { return []; } };
+function begin(way) { current = { number: peer, way, at: Date.now(), answered: false }; }
+function finish() {
+  if (!current) return;
+  localStorage.setItem("netphone-calls", JSON.stringify([current, ...calls()].slice(0, 50)));
+  current = null;
+  drawHistory();
+}
+function drawHistory() {
+  const all = calls(), today = new Date().toDateString();
+  $("none").hidden = all.length > 0; $("list").hidden = $("clear").hidden = !all.length;
+  $("list").replaceChildren(...all.map(c => {
+    const li = document.createElement("li"), b = document.createElement("button"), at = new Date(c.at);
+    const name = document.createElement("b"), kind = document.createElement("small"), time = document.createElement("time");
+    const missed = c.way === "in" && !c.answered;
+    b.type = "button"; b.className = missed ? "missed" : "";
+    name.textContent = pretty(c.number);
+    kind.textContent = missed ? "不在着信" : c.way === "in" ? "着信" : "発信";
+    time.textContent = at.toDateString() === today ? at.getHours() + ":" + String(at.getMinutes()).padStart(2, "0") : (at.getMonth() + 1) + "/" + at.getDate();
+    name.append(kind); b.append(name, time);
+    b.onclick = () => { entry = c.number; show("pad"); $("call").onclick(); };
+    li.append(b);
+    return li;
+  }));
+}
+function show(name) {
+  tab = name;
+  for (const t of ["pad", "history"]) { $(t).hidden = t !== name; $("tab-" + t).setAttribute("aria-selected", t === name); }
+  if (name === "history") drawHistory();
+}
+$("tab-pad").onclick = () => show("pad");
+$("tab-history").onclick = () => show("history");
+$("clear").onclick = () => { localStorage.removeItem("netphone-calls"); drawHistory(); };
+
 // ---- 画面
 function draw() {
-  const idle = state === "idle", talking = state === "talking";
-  $("entry").textContent = idle || state === "offline" ? pretty(entry) : pretty(peer);
-  $("call").hidden = $("erase").hidden = !(idle || state === "offline");
-  $("call").disabled = !idle;
+  const waiting = state === "idle" || state === "offline", talking = state === "talking";
+  $("talk").hidden = waiting;
+  $("mine").textContent = "自分の番号: " + (mine ? pretty(mine) : "---");
+  $("mine").disabled = !mine;
+  $("entry").textContent = pretty(entry);
+  $("erase").style.visibility = entry ? "visible" : "hidden";
+  $("call").disabled = state !== "idle";
+  $("status").textContent = state === "offline" ? note || "サーバーに接続しています" : note;
+  $("peer").textContent = pretty(peer);
   $("answer").hidden = state !== "ringing";
-  $("mute").hidden = !talking;
-  $("hangup").hidden = idle || state === "offline";
-  $("hangup").textContent = state === "ringing" ? "出ない" : "切る";
-  $("hangup").classList.toggle("wide", state === "calling" || state === "preparing");
-  $("mute").textContent = muted ? "マイクを入れる" : "マイクを切る";
+  $("hangup-name").textContent = state === "ringing" ? "拒否" : "終了";
+  $("options").hidden = !talking;
   $("mute").setAttribute("aria-pressed", muted);
-  $("phone").classList.toggle("ringing", state === "ringing");
   const time = Math.floor((Date.now() - started) / 1000);
-  $("status").textContent = {
-    offline: note || "サーバーに接続しています", idle: note || "番号を押して「かける」を押してください",
-    preparing: "マイクを準備しています", calling: "呼び出しています", ringing: "電話がかかってきました",
-    talking: "通話中 " + Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0") + (muted ? "（マイクは切れています）" : "")
-  }[state];
+  $("state").textContent = {
+    preparing: "マイクを準備中…", calling: "呼び出し中…", ringing: "NetPhone 着信",
+    talking: Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0")
+  }[state] || "";
   document.title = state === "ringing" ? "着信 " + pretty(peer) : "NetPhone";
 }
 setInterval(() => state === "talking" && draw(), 1000);
@@ -213,12 +297,15 @@ function press(digit) {
   tone([row[Math.floor(i / 3)], col[i % 3]], .12);
   if (state === "idle" && /\d/.test(digit) && entry.length < 7) { entry += digit; note = ""; draw(); }
 }
-for (const digit of "123456789*0#") {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "key"; b.textContent = digit;
+["1 ", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "*", "0 +", "#"].forEach(text => {
+  const [digit, letters] = text.split(" "), b = document.createElement("button"), big = document.createElement("b");
+  b.type = "button"; b.className = letters === undefined ? "key sign" : "key"; b.setAttribute("aria-label", digit);
+  big.textContent = digit;
+  b.append(big);
+  if (letters !== undefined) { const s = document.createElement("small"); s.textContent = letters; b.append(s); }
   b.onclick = () => press(digit);
   $("keys").append(b);
-}
+});
 
 async function prepare(then) {
   const before = state;
@@ -234,20 +321,20 @@ $("call").onclick = () => {
   if (state !== "idle") return;
   if (entry.length !== 7) return enter("idle", "7桁の番号を入れてください");
   peer = entry;
-  prepare(() => send("dial", { number: peer }));
+  prepare(() => { begin("out"); send("dial", { number: peer }); });
 };
 $("answer").onclick = () => { if (state === "ringing" && !mic) prepare(() => send("answer")); };
-$("hangup").onclick = () => { if (state === "preparing") { enter("idle"); } else send("hangup"); };
+$("hangup").onclick = () => { if (state === "preparing") enter("idle"); send("hangup"); };
 $("erase").onclick = () => { entry = entry.slice(0, -1); note = ""; draw(); };
 $("mute").onclick = () => { muted = !muted; draw(); };
-$("mine").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("mine").textContent)
+$("mine").onclick = () => navigator.clipboard && navigator.clipboard.writeText(pretty(mine))
   .then(() => state === "idle" && enter("idle", "番号をコピーしました"), () => {});
 document.addEventListener("pointerdown", context, { once: true });
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^[0-9*#]$/.test(e.key)) press(e.key);
   else if (e.key === "Backspace") $("erase").onclick();
-  else if (e.key === "Escape" && !$("hangup").hidden) $("hangup").onclick();
+  else if (e.key === "Escape" && !$("talk").hidden) $("hangup").onclick();
   else if (e.key === "Enter" && e.target.tagName !== "BUTTON") (state === "ringing" ? $("answer") : $("call")).onclick();
 });
 
@@ -271,15 +358,15 @@ function connect() {
     }
     const m = JSON.parse(e.data);
     if (m.type === "welcome") {
-      retry = 1000; $("mine").textContent = pretty(m.number); $("mine").disabled = false; enter("idle", note);
+      retry = 1000; mine = m.number; enter("idle", note);
     } else if (m.type === "calling") enter("calling");
-    else if (m.type === "ringing") { peer = m.number; closeMic(); enter("ringing"); }
-    else if (m.type === "connected") { peer = m.number; started = Date.now(); muted = false; enter("talking"); }
-    else if (m.type === "ended") { closeMic(); enter("idle", REASONS[m.reason] || REASONS.hangup); }
+    else if (m.type === "ringing") { peer = m.number; begin("in"); closeMic(); enter("ringing"); }
+    else if (m.type === "connected") { peer = m.number; started = Date.now(); muted = false; if (current) current.answered = true; enter("talking"); }
+    else if (m.type === "ended") { finish(); closeMic(); enter("idle", REASONS[m.reason] || REASONS.hangup); }
     else if (m.type === "replaced") replaced = true;
   };
   ws.onclose = () => {
-    closeMic();
+    finish(); closeMic();
     if (replaced) return enter("offline", "別のタブで開かれました。こちらを使うには再読み込みしてください");
     enter("offline", "サーバーにつながりません。つなぎ直しています");
     setTimeout(connect, retry);

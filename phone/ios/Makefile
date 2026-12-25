@@ -8,6 +8,6 @@ include $(THEOS)/makefiles/common.mk
 APPLICATION_NAME = NetPhone
 NetPhone_FILES = main.m NPSocket.m NPAudio.m
 NetPhone_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
-NetPhone_FRAMEWORKS = Foundation UIKit CoreGraphics CFNetwork AVFoundation AudioToolbox
+NetPhone_FRAMEWORKS = Foundation UIKit CoreGraphics QuartzCore CFNetwork AVFoundation AudioToolbox
 
 include $(THEOS_MAKE_PATH)/application.mk
