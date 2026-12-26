@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>BACKROOMS 失われたテープ</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#000;color:#f2efdc;overflow:hidden;font-family:"Yu Gothic UI","Hiragino Sans",Meiryo,sans-serif;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#stage>*{grid-area:1/1}
+canvas{display:block;touch-action:none}
+#hud{position:relative;pointer-events:none;overflow:hidden;text-shadow:0 0 3px #000,0 0 5px #000a,1px 1px 1px #000,-1px 0 #f002,1px 0 #00f2;font-size:clamp(13px,1.9vmin,20px);letter-spacing:.04em}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:1.25em;white-space:pre;line-height:1.35}
+#hud>*{position:absolute}
+#rec{top:4%;left:4%}#rec::before{content:"●";color:#ff3b30;margin-right:.4em}#rec.off::before{opacity:0}
+#clock{bottom:5%;left:4%}
+#right{top:4%;right:4%;text-align:right;line-height:1.7}
+#bars{display:inline-flex;gap:3px;align-items:flex-end;height:1.1em;margin-left:.5em;vertical-align:-.1em}
+#bars i{width:5px;background:#fff3;height:20%}#bars i:nth-child(2){height:40%}#bars i:nth-child(3){height:60%}#bars i:nth-child(4){height:80%}#bars i:nth-child(5){height:100%}#bars i.on{background:#f2efdc}
+#note{top:17%;left:0;right:0;text-align:center;font-size:1.25em}
+#prompt{bottom:16%;left:0;right:0;text-align:center}
+.bar{width:220px;height:5px;margin:.5em auto 0;background:#0008;overflow:hidden}.bar b{display:block;height:100%;width:0;background:#f2efdc}
+#air{bottom:5%;left:50%;width:180px;margin-left:-90px;height:4px;transition:opacity .4s}#breath.tired{background:#ff5a45}
+#log{left:4%;bottom:19%;width:min(42%,420px);font-size:.95em}#log p{margin:.2em 0;overflow-wrap:anywhere;transition:opacity 1.5s}#log p.old{opacity:0}
+#tags{inset:0}#tags div{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:600;font-size:.95em}
+#low{bottom:5%;right:4%}
+#click{top:50%;left:0;right:0;text-align:center}#click span{background:#000a;padding:.5em 1em}
+#chat{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);width:min(520px,86vw);font:inherit;font-size:17px;padding:.6em .8em;background:#0d0c08e6;color:#fff;border:1px solid #b9ad5c;z-index:4}
+#load{position:fixed;inset:0;background:#000;display:grid;place-content:center;text-align:center;z-index:2;gap:.6em}#percent{font-size:2em}
+#lobby{position:fixed;inset:0;margin:auto;width:min(560px,92vw);height:fit-content;max-height:94vh;overflow:auto;scrollbar-width:thin;scrollbar-color:#6d6531 #14130b;padding:28px 32px;background:#14130bf2;border:1px solid #6d6531;z-index:3;text-align:center;line-height:1.7}
+#lobby h1{margin:0;font-family:Impact,"Arial Narrow","Yu Gothic UI",sans-serif;font-weight:400;font-size:clamp(38px,8vw,62px);letter-spacing:.06em;line-height:1.15;color:#e8d85a;text-shadow:3px 0 #a3231c66,-3px 0 #1c5fa366}
+.tag{margin:0;font-family:Consolas,monospace;color:#a9a37f}.sub{margin:.2em 0 1.2em;font-size:1.1em}.small{font-size:13px;color:#b8b293;margin:.6em 0 0}.problem{background:#5a1711;padding:.6em .9em}
+#lobby input{font:inherit;font-size:17px;width:100%;padding:.6em .8em;margin:0 0 10px;background:#0a0906;color:#fff;border:1px solid #6d6531;text-align:center;user-select:text;-webkit-user-select:text}
+button{font:inherit;cursor:pointer}#lobby>button{display:block;width:100%;padding:.75em;margin:10px 0;background:#d9c94c;color:#15140a;border:0;font-weight:700;font-size:17px}#lobby>button:hover{background:#eddd62}
+.row{display:flex;gap:8px;margin:12px 0}.row input{flex:1;margin:0!important;min-width:0}.row button{padding:.6em 1em;background:#2b2917;color:#f2efdc;border:1px solid #6d6531}.row .mode{flex:1}.row .on{background:#6d6531;font-weight:700}
+#lobby>button.link{background:none;color:#b8b293;font-weight:400;font-size:14px;margin:4px 0 0;padding:.4em}
+.code b{font-family:Consolas,monospace;font-size:1.9em;letter-spacing:.12em;color:#fff;margin-left:.3em;user-select:text;-webkit-user-select:text}.code{margin:.6em 0}
+.people{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center}.people span::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;background:var(--c);margin-right:.45em}
+.keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 10px;text-align:left;font-size:13px;margin-top:14px;align-items:center}kbd{font:12px Consolas,monospace;background:#2b2917;padding:.2em .6em;text-align:center;white-space:nowrap}
+#set{position:fixed;right:10px;top:10px;z-index:5;font-size:13px;opacity:.35}#set[open],#set:hover{opacity:1}#set summary{list-style:none;cursor:pointer;text-align:right;padding:4px 8px}#set div{display:grid;grid-template-columns:auto 170px;gap:8px 12px;align-items:center;background:#14130bf5;border:1px solid #6d6531;padding:14px}#set select{font:inherit;background:#0a0906;color:#fff;border:1px solid #6d6531;padding:.3em}#set input{accent-color:#d9c94c;width:100%}
+#pad{display:none}.touch #pad{display:block}#pad button{position:fixed;z-index:1;width:58px;height:58px;border-radius:50%;border:1px solid #fff5;background:#0006;color:#fff;font-size:12px;padding:0}#pad .on{background:#fff4}
+@media(max-width:560px){#lobby{padding:18px 16px}.keys{grid-template-columns:auto 1fr}}
+@media(max-height:760px){#lobby{padding:14px 28px;line-height:1.5}#lobby h1{font-size:40px}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="rec" class="mono">REC</div><div id="clock" class="mono"></div>
+  <div id="right"><div id="count"></div><div><span id="goal"></span>の電波<span id="bars"><i></i><i></i><i></i><i></i><i></i></span></div><div id="water" hidden>アーモンドウォーター</div></div>
+  <div id="tags"></div><div id="note"></div><div id="prompt"><div id="hint"></div><div class="bar" hidden><b id="gauge"></b></div></div>
+  <div id="air" class="bar"><b id="breath"></b></div><div id="log"></div><div id="low" hidden>しゃがみ中</div><div id="click" hidden><span>画面をクリックすると、マウスで見回せます</span></div>
+</div></div>
+<div id="load" hidden><div>テープを巻き戻しています</div><div id="percent" class="mono">0%</div></div>
+<div id="lobby"></div><input id="chat" hidden maxlength="80" placeholder="Enterで送信" aria-label="チャット" autocomplete="off">
+<details id="set"><summary>設定</summary><div>
+  <label for="s1">画質</label><select id="s1" data-set="quality"><option value="auto">自動</option><option value="2">高い</option><option value="1">ふつう</option><option value="0">軽い</option></select>
+  <label for="s2">ビデオっぽさ</label><select id="s2" data-set="tape"><option value="0">なし（くっきり）</option><option value="1">ひかえめ</option><option value="2">ふつう</option><option value="3">強い（4:3画面）</option></select>
+  <label for="s3">明るさ</label><input id="s3" type="range" min="50" max="220" data-set="bright"><label for="s4">視野</label><input id="s4" type="range" min="55" max="100" data-set="fov">
+  <label for="s5">マウスの速さ</label><input id="s5" type="range" min="20" max="300" data-set="mouse"><label for="s6">音量</label><input id="s6" type="range" min="0" max="100" data-set="sound"></div></details>
+<div id="pad"><button data-key="KeyE" style="right:24px;bottom:110px">つかう</button><button data-key="run" style="right:96px;bottom:60px">走る</button><button data-key="KeyF" style="right:24px;bottom:184px">ライト</button><button data-key="KeyC" style="right:96px;bottom:134px">しゃがむ</button><button data-key="KeyQ" style="right:24px;bottom:258px">呼ぶ</button><button data-key="KeyG" style="right:96px;bottom:208px">矢印</button><button data-key="KeyT" style="left:20px;top:60px">文字</button></div>
+<script src="level.js"></script><script src="rules.js"></script><script src="shaders.js"></script><script src="gfx.js"></script><script src="models.js"></script><script src="audio.js"></script><script src="peer.js"></script><script src="main.js"></script>
+</body>
+</html>

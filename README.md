@@ -22,6 +22,7 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`screenrec/`**: iOS 9の画面を動画に録る「Screen Rec 9」（試験版）。
 - **`mirror/`**: iPhoneの画面をPCに映す「PC Mirror 9」（試験版）。
 - **`midnight/`**: PCとiPhone 4sで遊ぶ2人協力ホラー「[真夜中オペレーター](midnight/README.md)」（試験版）。
+- **`backrooms/`**: PCのブラウザで1〜4人で遊ぶホラー「[BACKROOMS 失われたテープ](backrooms/README.md)」。[ここから遊べます](https://posama0123-design.github.io/YT13Revive/backrooms/)。
 - **`retro3/`**: iPhone OS 3とiOS 6の世界を作り直した「[Retro OS](retro3/README.md)」（試験版）。[ブラウザでも試せます](https://posama0123-design.github.io/YT13Revive/retro3/)。
 - **`common/`**: 複数のアプリで共用する部品。
 - **`repo/`**: Cydiaのリポジトリを作るスクリプト。GitHubに送ると自動でビルドと公開が行われます。
