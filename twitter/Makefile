@@ -7,8 +7,8 @@ THEOS_PLATFORM_DEB_COMPRESSION_TYPE = gzip
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Twitter9Revive
-Twitter9Revive_FILES = Tweak.m
+Twitter9Revive_FILES = Tweak.m Permission.m
 Twitter9Revive_CFLAGS = -fobjc-arc
-Twitter9Revive_FRAMEWORKS = Foundation UIKit Security
+Twitter9Revive_FRAMEWORKS = Foundation UIKit Security CoreImage CoreGraphics QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk

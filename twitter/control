@@ -1,9 +1,10 @@
 Package: com.yt13revive.twitter
 Name: Twitter 9 Revive
-Version: 0.1.0
+Version: 0.2.0
 Architecture: iphoneos-arm
-Description: Lets the last official Twitter app for iOS 9 connect to X again (beta).
- Adds the ISRG Root X1 certificate inside the app and replaces outdated certificate pinning.
+Description: Test build for the last official Twitter app for iOS 9. Signing in does not work.
+ X has shut down the old password sign-in. The app can reach X again, and this build
+ only checks whether X still offers its own permission page to the app.
 Maintainer: YT13 Revive contributors
 Author: YT13 Revive contributors
 Section: Tweaks

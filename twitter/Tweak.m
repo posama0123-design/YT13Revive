@@ -10,11 +10,12 @@
 // 記録には、パスワード、トークン、本文、ヘッダーを含めない。
 
 #define DR_NAME "Twitter"
-#define DR_VERSION "0.1.0"
+#define DR_VERSION "0.2.0"
 #import "../common/RemoteLog.h"
 #import <Security/Security.h>
 #import <dlfcn.h>
 #import "ISRGRootX1.h"
+#import "Permission.h"
 
 #pragma mark - 証明書
 
@@ -83,7 +84,65 @@ static NSInteger TWStatus(NSURLSessionTask *task) {
     return [task.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
 }
 
+#pragma mark - 許可画面の確認（試験）
+
+static UIViewController *TWTop(void) {
+    UIViewController *top = [UIApplication sharedApplication].keyWindow.rootViewController;
+    while (top.presentedViewController)
+        top = top.presentedViewController;
+    return [top isKindOfClass:[UIAlertController class]] ? nil : top;
+}
+
+static void TWCheckPermission(void) {
+    DRLog(@"許可画面を申請します");
+    TPRequest(^(NSURL *page, NSInteger status, NSData *body, NSError *error) {
+        if (error)
+            DRLog(@"許可画面の申請: 通信エラー %ld %@", (long)error.code, error.localizedDescription);
+        else
+            DRLog(@"許可画面の申請 -> %ld %@", (long)status, page ? @"アドレスをもらえました" : TWReason(body));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (page)
+                DRLog(@"QRコード: %@", TPShow(page, TWTop()) ? @"表示しました" : @"表示できませんでした");
+            else
+                DRAlert(@"許可画面は出せませんでした", [NSString stringWithFormat:@"Xの返事: %ld\n%@", (long)status,
+                        error ? error.localizedDescription : TWReason(body)], nil);
+        });
+    });
+}
+
+/// 起動ごとに1回だけたずねる。画面がまだなければ少し待つ
+static void TWAsk(int tries) {
+    UIViewController *top = TWTop();
+    if (!top) {
+        if (tries > 0)
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ TWAsk(tries - 1); });
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Twitter 9 Revive テスト"
+        message:@"Xの正規の「アプリを許可」画面を出してもらえるか調べます。ログインはしません。"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"調べる" style:UIAlertActionStyleDefault
+        handler:^(UIAlertAction *action) { TWCheckPermission(); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"あとで" style:UIAlertActionStyleCancel handler:nil]];
+    [top presentViewController:alert animated:YES completion:nil];
+}
+
+static BOOL TWReady;   // 名乗る情報が取れたか。メインキューでだけ触る
+
+static void TWLearn(NSURLSessionTask *task) {
+    if (!TPRemember(task))
+        return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (TWReady)
+            return;
+        TWReady = YES;
+        DRLog(@"許可画面を調べる準備ができました");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ TWAsk(10); });
+    });
+}
+
 static void TWFinished(NSURLSessionTask *task, NSError *error, NSData *body) {
+    TWLearn(task);
     NSURL *url = task.originalRequest.URL;
     NSInteger status = TWStatus(task);
     NSString *what = [NSString stringWithFormat:@"%@ %@%@", task.originalRequest.HTTPMethod, url.host, url.path];
@@ -187,6 +246,15 @@ __attribute__((constructor)) static void TWStart(void) {
             TWFixPictureURL(name);
 
         DRLog(@"証明書の追加: %@（%lu個）", ready ? @"成功" : @"失敗", (unsigned long)TWExtraRoots().count);
+        DRLog(@"署名の計算: %@", TPSignatureWorks() ? @"正しい" : @"誤り");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (TWReady)
+                return;
+            // アプリは最初の起動でしか名乗らないことがある
+            DRLog(@"許可画面を調べる準備ができていません（アプリが名乗る通信をしていない）");
+            DRAlert(@"Twitter 9 Revive テスト",
+                    @"まだ調べられません。Twitterアプリを一度消して、App Storeから入れ直してから開いてください。", nil);
+        });
         DRBegin();
     }
 }
