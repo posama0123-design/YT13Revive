@@ -7,10 +7,10 @@
 // 2は、iOSの通常の証明書検査に通った接続だけを認める形に置き換える。偽のサーバーは今までどおり拒否される。
 //
 // アプリはXへ直接HTTPSで接続し、PCは経由しない。
-// 記録には、パスワード、トークン、本文、ヘッダーを含めない。
+// 記録には、パスワード、トークン、投稿の本文を含めない。断られたときの短い理由だけを残す。
 
 #define DR_NAME "Twitter"
-#define DR_VERSION "0.2.1"
+#define DR_VERSION "0.2.2"
 #import "../common/RemoteLog.h"
 #import <Security/Security.h>
 #import <dlfcn.h>
@@ -122,11 +122,24 @@ static BOOL TWIsPinned(id self, SEL _cmd, SecTrustRef trust) {
 
 #pragma mark - 通信の記録
 
+/// JSONではない断りの文から、タグを除いた先頭だけを取り出す
+static NSString *TWPlainReason(NSData *body) {
+    NSString *text = [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding];
+    if (!text)
+        return [NSString stringWithFormat:@"(文字ではない応答 %lu バイト)", (unsigned long)body.length];
+    for (NSString *pattern in @[ @"(?is)<(script|style)\\b.*?</\\1>", @"<[^>]*>", @"\\s+" ])
+        text = [text stringByReplacingOccurrencesOfString:pattern withString:@" " options:NSRegularExpressionSearch
+                                                    range:NSMakeRange(0, text.length)];
+    text = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    text = DRMask(text);
+    return [NSString stringWithFormat:@"(JSONではない応答) %@", text.length > 160 ? [text substringToIndex:160] : text];
+}
+
 /// 失敗した応答から、理由の番号と短い説明だけを取り出す
 static NSString *TWReason(NSData *body) {
     id json = body.length ? [NSJSONSerialization JSONObjectWithData:body options:0 error:NULL] : nil;
     if (![json isKindOfClass:[NSDictionary class]])
-        return body.length ? @"(JSONではない応答)" : @"";
+        return body.length ? TWPlainReason(body) : @"(中身なし)";
     NSMutableArray *out = [NSMutableArray array];
     id errors = json[@"errors"] ?: @[ json ];
     for (id error in [errors isKindOfClass:[NSArray class]] ? errors : @[])
@@ -150,7 +163,10 @@ static UIViewController *TWTop(void) {
 
 static void TWCheckPermission(void) {
     DRLog(@"許可画面を申請します");
-    TPRequest(^(NSURL *page, NSInteger status, NSData *body, NSError *error) {
+    TPRequest(^(NSURL *page, NSHTTPURLResponse *response, NSTimeInterval late, NSData *body, NSError *error) {
+        NSInteger status = response.statusCode;
+        DRLog(@"iPhoneの時計の遅れ: %.0f秒 / 返事の形式 %@ / %@", late, response.allHeaderFields[@"Content-Type"] ?: @"-",
+              response.allHeaderFields[@"Www-Authenticate"] ?: @"-");
         if (error)
             DRLog(@"許可画面の申請: 通信エラー %ld %@", (long)error.code, error.localizedDescription);
         else

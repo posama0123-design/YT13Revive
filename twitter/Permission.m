@@ -75,23 +75,27 @@ BOOL TPRemember(NSURLSessionTask *task) {
 
 #pragma mark - 申請
 
-void TPRequest(void (^finished)(NSURL *page, NSInteger status, NSData *body, NSError *error)) {
-    NSString *key, *secret;
-    @synchronized ([NSURLSession class]) {
-        key = TPKey;
-        secret = TPSecret;
-    }
-    if (!key || !secret) {
-        finished(nil, 0, nil, nil);
-        return;
-    }
+typedef void (^TPFinished)(NSURL *page, NSHTTPURLResponse *response, NSTimeInterval late, NSData *body, NSError *error);
+
+/// 応答のDateから、iPhoneの時計が何秒遅れているかを出す。分からなければ0
+static NSTimeInterval TPLate(NSHTTPURLResponse *response) {
+    NSDateFormatter *format = [NSDateFormatter new];
+    format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    format.dateFormat = @"EEE, dd MMM yyyy HH:mm:ss zzz";
+    NSString *text = response.allHeaderFields[@"Date"];
+    NSDate *date = [text isKindOfClass:[NSString class]] ? [format dateFromString:text] : nil;
+    return date ? date.timeIntervalSinceNow : 0;
+}
+
+/// adjustは時刻に足す秒数。時計のずれで断られたときに、1回だけ直して申請し直す
+static void TPSend(NSString *key, NSString *secret, NSTimeInterval adjust, TPFinished finished) {
     NSString *address = @"https://api.twitter.com/oauth/request_token";
     NSMutableDictionary *values = [@{
         @"oauth_callback": @"oob",   // 許可すると番号が表示される方式
         @"oauth_consumer_key": key,
         @"oauth_nonce": [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""],
         @"oauth_signature_method": @"HMAC-SHA1",
-        @"oauth_timestamp": [NSString stringWithFormat:@"%lld", (long long)[NSDate date].timeIntervalSince1970],
+        @"oauth_timestamp": [NSString stringWithFormat:@"%lld", (long long)([NSDate date].timeIntervalSince1970 + adjust)],
         @"oauth_version": @"1.0" } mutableCopy];
     values[@"oauth_signature"] = TPSign(@"POST", address, values, secret, @"");
     NSMutableArray *parts = [NSMutableArray array];
@@ -104,8 +108,14 @@ void TPRequest(void (^finished)(NSURL *page, NSInteger status, NSData *body, NSE
     [request setValue:[@"OAuth " stringByAppendingString:[parts componentsJoinedByString:@", "]]
         forHTTPHeaderField:@"Authorization"];
     NSURLSession *session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]];
-    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *answer, NSError *error) {
+        NSHTTPURLResponse *response = [answer isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)answer : nil;
+        NSInteger status = response.statusCode;
+        NSTimeInterval late = TPLate(response);
+        if (status == 401 && adjust == 0 && fabs(late) > 60) {
+            TPSend(key, secret, late, finished);
+            return;
+        }
         NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil, *token = nil;
         if (status == 200)
             for (NSString *pair in [text componentsSeparatedByString:@"&"])
@@ -113,9 +123,21 @@ void TPRequest(void (^finished)(NSURL *page, NSInteger status, NSData *body, NSE
                     token = [pair substringFromIndex:12];
         NSURL *page = token.length ? [NSURL URLWithString:
             [@"https://api.twitter.com/oauth/authorize?oauth_token=" stringByAppendingString:token]] : nil;
-        finished(page, status, data, error);
+        finished(page, response, late, data, error);
     }] resume];
     [session finishTasksAndInvalidate];
+}
+
+void TPRequest(TPFinished finished) {
+    NSString *key, *secret;
+    @synchronized ([NSURLSession class]) {
+        key = TPKey;
+        secret = TPSecret;
+    }
+    if (key && secret)
+        TPSend(key, secret, 0, finished);
+    else
+        finished(nil, nil, 0, nil, nil);
 }
 
 #pragma mark - QRコード
