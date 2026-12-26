@@ -21,7 +21,8 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
 from . import net, pb, render, screen
 from .config import PROJECT_DIR, SERVER_DIR
-from .innertube import CHANNEL_ID, VIDEO_ID, HomeFeed, Innertube, MixedFeed
+from .home import HomeFeed, Taste
+from .innertube import CHANNEL_ID, VIDEO_ID, Innertube, MixedFeed
 from .playback import Playback, Unplayable, _quality, itag
 
 log = logging.getLogger("ytrelay")
@@ -42,12 +43,13 @@ FEED_NAMES = {"FEwhat_to_watch": "home", "FEtrending": "trending"}
 class Service:
     """アプリの要求1種類につきメソッド1つ。protobufのbytesを受け取り、bytesを返す。"""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, history=None):
+        """history: 見た動画の記録を残すファイル。無ければメモリの中だけに置く。"""
         self.cfg = cfg
         self.yt = Innertube(cfg)
         self.play = Playback(cfg)
         self.screen = screen.Screen()
-        self.feeds = {"home": HomeFeed(self.yt, cfg["home_queries"]),
+        self.feeds = {"home": HomeFeed(self.yt, cfg["home_queries"], Taste(history)),
                       "trending": MixedFeed(self.yt, cfg["trending_queries"])}
         self.choice, self.offered, self.choice_lock = 0, None, threading.Lock()
 
@@ -196,7 +198,7 @@ class Service:
             index = min(index if isinstance(index, int) else 0, len(videos) - 1)
             vid = videos[index]["id"]
         info, related, queue = self.yt.watch(vid, pid, index if isinstance(index, int) else 0)
-        self.feeds["home"].saw(vid)
+        self.feeds["home"].saw(info)
         shown = info["comments_token"] if self.cfg["comments"] else ""
         return render.watch(self.yt.visitor, info, related, queue,
                             self.token("comments", "", shown))
@@ -619,8 +621,8 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"   # Windowsでは二重起動を検出できなくなるので使わない
 
 
-def make_server(cfg, host="0.0.0.0", port=None):
-    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "service": Service(cfg)})
+def make_server(cfg, host="0.0.0.0", port=None, history=None):
+    handler = type("BoundHandler", (Handler,), {"cfg": cfg, "service": Service(cfg, history)})
     return Server((host, cfg["port"] if port is None else port), handler)
 
 
@@ -628,7 +630,7 @@ def main(cfg):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("yt_dlp").setLevel(logging.CRITICAL)   # 失敗はこちらで記録する
     try:
-        server = make_server(cfg)
+        server = make_server(cfg, history=os.path.join(SERVER_DIR, "history.json") if cfg["learn"] else None)
         threading.Thread(target=discovery, args=(cfg["port"],), daemon=True).start()
     except OSError as e:
         raise SystemExit("ポート %d を使えません。すでに起動していませんか? (%s)" % (cfg["port"], e))

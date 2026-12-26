@@ -26,7 +26,8 @@ except ImportError:   # この中のテストでは動画の取り出しを使�
 import build_repo  # noqa: E402
 from ytrelay import config, pb, render, screen  # noqa: E402
 from ytrelay.app import Service, make_server, on_datagram  # noqa: E402
-from ytrelay.innertube import HomeFeed, MixedFeed, items_of, last_token  # noqa: E402
+from ytrelay.home import HomeFeed, Taste, pick  # noqa: E402
+from ytrelay.innertube import MixedFeed, items_of, last_token  # noqa: E402
 from ytrelay.playback import Playback, is_media_host, mp4_ranges  # noqa: E402
 
 VIDEO = {"type": "video", "id": "dQw4w9WgXcQ", "title": "題名", "thumbs": [("https://i/x.jpg", 1, 1)],
@@ -278,6 +279,13 @@ class FakeYouTube:
     def watch(self, vid, playlist="", index=0):
         return {}, [dict(VIDEO, id="%s-r%d" % (vid, i)) for i in range(20)] + [dict(VIDEO, id=vid)], None
 
+    def playlist(self, pid, token=""):
+        return {}, [dict(VIDEO, id="%s-u%d" % (pid, i), channel="", channel_id="") for i in range(30)], ""
+
+
+def watched(vid, channel="", topic=""):
+    return {"id": vid, "title": "題名", "channel": channel, "channel_id": channel and "UC" + channel * 22}
+
 
 class Home(unittest.TestCase):
     def setUp(self):
@@ -308,7 +316,7 @@ class Home(unittest.TestCase):
         self.assertEqual(len(self.ids("999.20")[0]), 20)   # サーバーを再起動した後の続き
 
     def test_related_to_what_was_watched(self):
-        self.home.saw("watched")
+        self.home.saw(watched("watched"))
         ids, _ = self.ids()
         self.assertTrue(any(i.startswith("watched-r") for i in ids))
         self.assertNotIn("watched", ids)
@@ -323,12 +331,93 @@ class Home(unittest.TestCase):
         for _ in range(4):
             self.assertEqual(len(self.ids()[0]), 20)
 
+    @mock.patch.object(Taste, "SKIPPED", 0)   # テストでは続けて見るため
+    def test_favourite_channel_and_topic_come_up(self):
+        for i in range(4):
+            self.home.saw(watched("%011d" % i, "a"))
+        self.home.saw(watched("%011d" % 9, "b"))   # 1回だけのチャンネルは、まだ好きとみなさない
+        pages = [self.ids()[0] for _ in range(5)]
+        for ids in pages:
+            self.assertTrue(any(i.startswith("UU" + "a" * 22) for i in ids))
+            self.assertFalse(any(i.startswith("UU" + "b" * 22) for i in ids))
+            self.assertGreaterEqual(len({i.split("-")[0] for i in ids if i.startswith("語")}), 2)
+        items, _ = self.home.get()
+        mine = next(v for v in items if v["id"].startswith("UU"))
+        self.assertEqual((mine["channel"], mine["channel_id"]), ("a", "UC" + "a" * 22))
+        clicked = next(v for v in items if v["id"].startswith("語"))
+        self.home.saw(watched(clicked["id"]))
+        self.assertEqual(list(self.home.taste.topics()), [clicked["topic"]])
+
     def test_trending_stays_the_same(self):
         feed = MixedFeed(self.yt, ["a", "b"])
         first, more = feed.get()
         self.assertEqual(first, feed.get()[0])
         self.assertEqual(more, "20")
         self.assertFalse({v["id"] for v in first} & {v["id"] for v in feed.get(more)[0]})
+
+
+class Learning(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, "history.json")
+        self.now = 1_800_000_000.0
+        clock = mock.patch("ytrelay.home.time.time", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def see(self, taste, vid, channel, wait=300):
+        taste.saw(watched("%011d" % vid, channel))
+        self.now += wait
+
+    def test_remembers_after_restart(self):
+        taste = Taste(self.path)
+        for i in range(3):
+            self.see(taste, i, "a")
+        again = Taste(self.path)
+        self.assertEqual(again.channels(), taste.channels())
+        self.assertEqual(again.name("UC" + "a" * 22), "a")
+
+    def test_newer_and_more_often_is_stronger(self):
+        taste = Taste()
+        for i in range(3):
+            self.see(taste, i, "a")
+        self.now += 28 * 86400
+        for i in range(3, 6):
+            self.see(taste, i, "b")
+        scores = taste.channels()
+        self.assertGreater(scores["UC" + "b" * 22], 3 * scores["UC" + "a" * 22])
+        won = sum(pick(scores, 1) == ["UC" + "b" * 22] for _ in range(400))
+        self.assertGreater(won, 260)
+        self.assertLess(won, 400)
+
+    def test_mistaken_taps_and_reloads_do_not_count(self):
+        taste = Taste()
+        for i in range(5):
+            self.see(taste, i, "a", wait=5)
+        self.assertEqual(taste.channels(), {})
+        for _ in range(3):
+            self.see(taste, 9, "b", wait=10)
+        self.assertEqual(sum(v["channel"] == "b" for v in taste.views), 1)
+
+    def test_history_is_limited(self):
+        taste = Taste(self.path)
+        for i in range(Taste.KEPT + 5):
+            self.see(taste, i, "a")
+        self.assertEqual(len(Taste(self.path).views), Taste.KEPT)
+
+    def test_broken_file_starts_over(self):
+        for text in ("{", "3", '[1, {"id": "x"}]', '{"a": 1}'):
+            with open(self.path, "w", encoding="utf-8") as f:
+                f.write(text)
+            taste = Taste(self.path)
+            self.assertEqual(taste.views, [])
+            self.see(taste, 1, "a")
+            self.assertEqual(len(Taste(self.path).views), 1)
+
+    def test_nothing_is_written_without_a_path(self):
+        service = Service(dict(config.DEFAULTS))
+        self.assertIsNone(service.feeds["home"].taste.path)
 
 
 class Datagram(unittest.TestCase):
