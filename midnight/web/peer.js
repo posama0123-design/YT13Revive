@@ -78,10 +78,7 @@ const PeerSocket = (() => {
     tick(dt) {
       const g = this.game; if (!g) return;
       g.step(dt); const e = g.events; g.events = [];
-      for (const side of ["a", "b"]) {
-        this.tell(side, Object.assign({ t: "s", e }, g.view(side)));
-        if (e.some(v => v[0] === "charm")) this.tell(side, { t: "fix", x: g.players[side].x, y: g.players[side].y });
-      }
+      for (const side of ["a", "b"]) this.tell(side, Object.assign({ t: "s", e }, g.view(side)));
       if (!g.result) return;
       const win = g.result === "win"; this.stop();
       this.all({ t: "end", win, night: this.night, time: Math.floor(g.time), last: win && this.night === Duo.NIGHTS });

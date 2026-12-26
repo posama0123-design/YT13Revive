@@ -2,9 +2,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const W = 320, H = 180, FOV = 1.12, WALK = 1.9, RUN = 3.2, R = .2;
-const canvas = $("view"), ctx = canvas.getContext("2d"), frame = ctx.createImageData(W, H), px = new Uint32Array(frame.data.buffer);
-const zbuf = new Float32Array(W);
-let map = null, state = null, me = { x: 1.5, y: 1.5, a: 0 }, moving = false, running = false, bob = 0, ghosts = [], hurt = 0, active = false;
+const canvas = $("view"), zbuf = new Float32Array(W);
+let ctx = null, frame = null, px = null;
+let map = null, state = null, me = { x: 1.5, y: 1.5, a: 0, p: 0 }, moving = false, running = false, bob = 0, ghosts = [], hurt = 0, active = false;
 
 // ---- 模様と絵。画像ファイルは使わず、その場で描く
 const T = 32;
@@ -42,8 +42,9 @@ const ART = {
 const solid = (x, y) => { const i = y * map.n + x; return x < 0 || y < 0 || x >= map.n || y >= map.n || map.wall[i] === 1 ? 1 : map.wall[i]; };
 const fits = (x, y) => !solid(x - R | 0, y - R | 0) && !solid(x + R | 0, y - R | 0) && !solid(x - R | 0, y + R | 0) && !solid(x + R | 0, y + R | 0);
 
-// 画面ごとに変えられる部分。things は置いてある物の一覧、lamp は自分の灯りの強さ、glow はほかの光
-const hooks = { things: () => [], lamp: () => 1, glow: () => 0, act: () => {}, frozen: () => false, turnWithQE: true };
+// 画面ごとに変えられる部分。draw を入れると、下の描画の代わりに使う。look は見回せるか、pitch は上下も見るか、speed はマウスの速さ。
+// things は置いてある物の一覧、lamp は自分の灯りの強さ、glow はほかの光
+const hooks = { things: () => [], lamp: () => 1, glow: () => 0, act: () => {}, frozen: () => false, look: () => true, pitch: false, speed: () => 1, draw: null, turnWithQE: true };
 /// 届いた幽霊の情報 [x, y, 種類, 追跡中か, 番号] を、なめらかに動かせる形で取り込む
 function setGhosts(list) {
   ghosts = list.map((g, i) => {
@@ -54,6 +55,7 @@ function setGhosts(list) {
 
 // ---- 描画
 function draw(now) {
+  if (!ctx) { ctx = canvas.getContext("2d"); frame = ctx.createImageData(W, H); px = new Uint32Array(frame.data.buffer); }
   const near = state ? state.near : 99, lights = state && state.l || [];
   // 幽霊が近いほど懐中電灯がちらつく
   const fear = Math.max(0, 1 - near / 5), power = 1 - fear * (Math.random() < .25 ? .75 : .15) + Math.sin(now / 90) * .015;
@@ -114,7 +116,10 @@ addEventListener("keydown", e => { if (active && e.target.tagName !== "INPUT") {
 addEventListener("keyup", e => { keys.delete(e.code); if (active) hooks.act(e.code, false); });
 addEventListener("blur", () => keys.clear());
 canvas.addEventListener("click", () => { sound(); if (active && canvas.requestPointerLock && !document.body.classList.contains("touch")) { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } });
-addEventListener("mousemove", e => { if (document.pointerLockElement === canvas) me.a += e.movementX * .0026; });
+/// 視点を回す。上下は真上と真下まで
+function turn(a, p) { if (!hooks.look()) return; me.a += a; if (hooks.pitch) me.p = Math.max(-1.5, Math.min(1.5, me.p + p)); }
+// マウスを固定できない場合も、ボタンを押したまま動かせば見回せる
+addEventListener("mousemove", e => { if (document.pointerLockElement === canvas || active && e.buttons & 1 && e.target === canvas) { const v = .0026 * hooks.speed(); turn(e.movementX * v, -e.movementY * v); } });
 let look = null, move = null;
 addEventListener("touchstart", e => {
   document.body.classList.add("touch");
@@ -122,12 +127,12 @@ addEventListener("touchstart", e => {
     if (t.target.closest("#lobby, .tool")) continue;
     if (t.target.closest("#run")) { runTouch = !runTouch; $("run").classList.toggle("on", runTouch); }
     else if (t.clientX < innerWidth / 2) move = { id: t.identifier, x: t.clientX, y: t.clientY };
-    else look = { id: t.identifier, x: t.clientX };
+    else look = { id: t.identifier, x: t.clientX, y: t.clientY };
   }
 });
 addEventListener("touchmove", e => {
   for (const t of e.changedTouches) {
-    if (look && t.identifier === look.id) { me.a += (t.clientX - look.x) * .007; look.x = t.clientX; }
+    if (look && t.identifier === look.id) { turn((t.clientX - look.x) * .007, (look.y - t.clientY) * .007); look.x = t.clientX; look.y = t.clientY; }
     if (move && t.identifier === move.id) {
       const x = (t.clientX - move.x) / 50, y = (t.clientY - move.y) / 50, n = Math.max(1, Math.hypot(x, y)); stick.x = x / n; stick.y = y / n;
       $("stick").firstChild.style.transform = `translate(${stick.x * 36}px,${stick.y * 36}px)`;
@@ -139,8 +144,9 @@ addEventListener("touchend", lift); addEventListener("touchcancel", lift);
 
 function control(dt) {
   const down = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
-  me.a += (down("ArrowRight") - down("ArrowLeft") + (hooks.turnWithQE ? down("KeyE") - down("KeyQ") : 0)) * 2.3 * dt;
-  let f = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown") - stick.y, s = down("KeyD") - down("KeyA") + stick.x;
+  const up = down("ArrowUp") - down("ArrowDown");
+  turn((down("ArrowRight") - down("ArrowLeft") + (hooks.turnWithQE ? down("KeyE") - down("KeyQ") : 0)) * 2.3 * dt, up * 1.6 * dt);
+  let f = down("KeyW") - down("KeyS") + (hooks.pitch ? 0 : up) - stick.y, s = down("KeyD") - down("KeyA") + stick.x;
   const n = Math.hypot(f, s);
   moving = n > .1; running = moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || runTouch);
   if (!moving) return;
@@ -191,7 +197,7 @@ function loop(now) {
       if (now - sent > 66) { sent = now; net.send({ t: "move", x: +me.x.toFixed(4), y: +me.y.toFixed(4), a: +me.a.toFixed(3), run: running }); }
     }
     hurt = Math.max(0, hurt - dt * .9); $("flash").style.opacity = hurt * .8;
-    draw(now);
+    (hooks.draw || draw)(now);
   }
   requestAnimationFrame(loop);
 }

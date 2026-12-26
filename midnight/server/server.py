@@ -130,8 +130,6 @@ class DuoRoom(Room):
 
     async def send_state(self, events):
         await asyncio.gather(*(self.tell(role, t="s", e=events, **self.game.view(role)) for role in self.roles))
-        if ["charm", ""] in events:   # 2人とも入口に戻された
-            await asyncio.gather(*(self.tell(role, t="fix", x=p.x, y=p.y) for role, p in self.game.players.items()))
 
     async def play(self, role, data):
         kind, game = data.get("t"), self.game
@@ -219,7 +217,7 @@ def make_app():
     app = web.Application()
     app["rooms"] = {}
     for path, name in (("/", "index.html"), ("/play", "play.html"), ("/op", "op.html"),
-                       ("/duo", "duo.html"), ("/net.js", "net.js"), ("/explore.js", "explore.js")):
+                       ("/duo", "duo.html"), ("/net.js", "net.js"), ("/explore.js", "explore.js"), ("/world.js", "world.js")):
         app.router.add_get(path, page(name))
     app.router.add_get("/ws", socket_handler)
     return app

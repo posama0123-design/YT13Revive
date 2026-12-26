@@ -22,7 +22,7 @@ class Ghost:
 
     def reset(self):
         self.x, self.y = self.home[0] + .5, self.home[1] + .5
-        self.mode, self.until = "wander", 0.0
+        self.mode, self.until, self.gaze = "wander", 0.0, 0.0
         self.next, self.came = None, None
 
     @property
@@ -93,6 +93,10 @@ class Game:
 
     def open_at(self, x, y):
         return 0 <= x < self.size and 0 <= y < self.size and not self.grid[y][x] and not self.doors.get((x, y))
+
+    def pass_at(self, x, y):
+        """幽霊が通れるか"""
+        return self.open_at(x, y)
 
     def distances(self, goal):
         """goalまでの歩数。閉じた扉は通れない。"""
@@ -229,7 +233,7 @@ class Game:
     def _advance(self, g, left, goal):
         """left マス分だけ進める。goal は目的地までの歩数の表で、なければさまよう。"""
         while left > 0:
-            if g.next and not self.open_at(*g.next):
+            if g.next and not self.pass_at(*g.next):
                 g.next = None   # 目の前で扉が閉まったので、引き返す
             if not g.next:
                 g.next = self._choose(g, goal)
@@ -246,7 +250,7 @@ class Game:
     def _choose(self, g, goal):
         """次に進むマス。追う相手への道があれば近づき、なければ来た方向を避けてさまよう。"""
         cell = g.cell
-        ways = [(cell[0] + dx, cell[1] + dy) for dx, dy in AROUND if self.open_at(cell[0] + dx, cell[1] + dy)]
+        ways = [(cell[0] + dx, cell[1] + dy) for dx, dy in AROUND if self.pass_at(cell[0] + dx, cell[1] + dy)]
         if goal is not None and cell in goal:
             ways = [w for w in ways if goal[w] < goal[cell]] or [cell]
         elif len(ways) > 1 and g.came in ways:

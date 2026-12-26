@@ -9,8 +9,8 @@
 html, body { height: 100%; }
 body { margin: 0; background: #000; color: #e8dcc4; font: 16px/1.7 "Hiragino Mincho ProN", "Yu Mincho", serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
-#hud { position: fixed; left: 0; right: 0; top: 0; padding: 14px 18px; display: flex; justify-content: space-between; text-shadow: 0 0 4px #000; pointer-events: none; }
-#say { position: fixed; left: 0; right: 0; bottom: 17%; text-align: center; font-size: 20px; text-shadow: 0 0 6px #000; pointer-events: none; opacity: 0; transition: opacity .6s; }
+#hud { position: fixed; left: 0; right: 0; top: 0; padding: 14px 18px; display: flex; justify-content: space-between; text-shadow: 0 0 5px #000, 0 0 3px #000, 0 1px 2px #000; pointer-events: none; }
+#say { position: fixed; left: 0; right: 0; bottom: 17%; text-align: center; font-size: 20px; text-shadow: 0 0 6px #000, 0 0 3px #000, 0 1px 2px #000; pointer-events: none; opacity: 0; transition: opacity .6s; }
 #flash { position: fixed; inset: 0; background: #7a0000; opacity: 0; pointer-events: none; }
 #lobby { position: fixed; inset: 0; margin: auto; width: min(420px, 100%); height: fit-content; max-height: 100%; overflow: auto; padding: 26px 24px; background: rgb(10 8 5 / .92); border: 1px solid #6b5630; user-select: text; }
 #lobby h1 { margin: 0 0 6px; font-size: 27px; line-height: 1.35; } #lobby p { margin: 8px 0; } #lobby b { font-size: 26px; letter-spacing: .12em; color: #ffb63d; }
@@ -25,24 +25,34 @@ body { margin: 0; background: #000; color: #e8dcc4; font: 16px/1.7 "Hiragino Min
 .cell { display: block; width: 130px; height: 9px; margin-top: 7px; border: 1px solid #a8977a; } .cell i { display: block; height: 100%; background: #ffd98a; } .low i { background: #ff5a3a; }
 #call { position: fixed; left: 50%; top: 24%; margin-left: -30px; width: 60px; text-align: center; font-size: 40px; line-height: 60px; color: #ffb63d; text-shadow: 0 0 8px #000; display: none; }
 #down { position: fixed; inset: 0; display: none; place-items: center; background: rgb(40 0 0 / .55); text-align: center; font-size: 22px; pointer-events: none; } #down b { display: block; font-size: 54px; line-height: 1.3; }
-#hint { position: fixed; left: 0; right: 0; bottom: 8%; text-align: center; text-shadow: 0 0 5px #000; pointer-events: none; } #hint i { display: inline-block; width: 160px; height: 7px; border: 1px solid #e8dcc4; margin-left: 8px; } #hint u { display: block; height: 100%; background: #7be08a; }
+#hint { position: fixed; left: 0; right: 0; bottom: 8%; text-align: center; text-shadow: 0 0 5px #000, 0 0 3px #000, 0 1px 2px #000; pointer-events: none; } #hint i { display: inline-block; width: 160px; height: 7px; border: 1px solid #e8dcc4; margin-left: 8px; } #hint u { display: block; height: 100%; background: #7be08a; }
 .tool { position: fixed; right: 20px; width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgb(232 220 196 / .4); background: rgb(0 0 0 / .3); color: inherit; font: 13px/1.2 inherit; font-family: inherit; display: none; } .touch .tool { display: block; }
-.fallen #view { filter: grayscale(1) brightness(.6); }
+.fallen #view { filter: grayscale(1) brightness(.7); }
+#mouse { position: fixed; left: 0; right: 0; top: 27%; margin: auto; width: fit-content; padding: 6px 18px; font-size: 19px; background: rgb(0 0 0 / .65); pointer-events: none; display: none; } .touch #mouse { display: none !important; }
+#cam { position: fixed; inset: 0; display: none; pointer-events: none; color: #8dffab; font: 18px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 0 5px #000; border: 26px solid #14171a; border-radius: 40px; box-shadow: 0 0 0 40px #14171a, inset 0 0 90px #000; background: repeating-linear-gradient(rgb(0 0 0 / .16) 0 2px, transparent 2px 4px); }
+#cam b { position: absolute; left: 22px; bottom: 16px; font-size: 26px; } #cam span { position: absolute; right: 22px; bottom: 18px; text-align: right; } #cam i { position: absolute; left: 0; right: 0; top: 16px; text-align: center; font-style: normal; color: #ff6a4d; }
+.viewing #hud, .viewing #hint, .viewing #call { visibility: hidden; }
+#options { position: fixed; left: 14px; bottom: 12px; font-size: 14px; background: rgb(10 8 5 / .85); border: 1px solid #6b5630; padding: 4px 12px; z-index: 2; } #options summary { cursor: pointer; } #options label { display: flex; justify-content: space-between; gap: 12px; align-items: center; } #options input { width: 150px; accent-color: #ffb63d; }
+.locked #options, .viewing #options, .viewing #say { display: none; } .touch #options { bottom: auto; top: 150px; }
 </style>
 </head>
 <body>
 <canvas id="view" width="320" height="180"></canvas>
 <div id="flash"></div>
+<div id="cam"><i></i><b></b><span></span></div>
+<div id="mouse">画面をクリックすると、マウスで上下左右を見回せる</div>
 <div id="hud"><span id="me"></span><span id="mate"></span></div>
 <div id="call">➤</div>
 <div id="say" role="status"></div>
 <div id="hint"></div>
 <div id="down"></div>
 <div class="pad" id="stick"><i></i></div><div class="pad" id="run">走る</div>
-<button class="tool" type="button" data-key="KeyE" style="bottom:116px">助ける</button><button class="tool" type="button" data-key="KeyF" style="bottom:190px">灯り</button><button class="tool" type="button" data-key="KeyQ" style="bottom:264px">矢印</button><button class="tool" type="button" data-key="Space" style="bottom:338px">呼ぶ</button>
+<button class="tool" type="button" data-key="KeyE" style="bottom:116px">使う<br>助ける</button><button class="tool" type="button" data-key="KeyF" style="bottom:190px">灯り</button><button class="tool" type="button" data-key="KeyQ" style="bottom:264px">矢印</button><button class="tool" type="button" data-key="Space" style="right:94px; bottom:264px">呼ぶ</button><button class="tool" type="button" data-key="KeyC" style="right:94px; bottom:116px">カメラ</button><button class="tool" type="button" data-key="KeyD" style="right:94px; bottom:190px">次の<br>カメラ</button>
+<details id="options"><summary>設定</summary><label>明るさ <input type="range" id="bright" min="50" max="250" value="100"></label><label>視野の広さ <input type="range" id="fov" min="70" max="125" value="100"></label><label>マウスの速さ <input type="range" id="speed" min="30" max="250" value="100"></label></details>
 <div id="lobby"></div>
 <script src="/net.js"></script>
 <script src="/explore.js"></script>
+<script src="/world.js"></script>
 <script>
 "use strict";
 // ---- この作品だけの絵
@@ -71,71 +81,122 @@ Object.assign(ART, {
   statue: stone(false), statueAngry: stone(true), listener: deaf(false), listenerAngry: deaf(true),
   cell: sprite(g => { g.fillStyle = "#e0c15a"; g.fillRect(28, 47, 9, 13); g.fillStyle = "#3a3d42"; g.fillRect(28, 53, 9, 7); g.fillStyle = "#d8dadd"; g.fillRect(30.5, 45, 4, 2); }),
   box: sprite(g => { g.fillStyle = "#59626b"; g.fillRect(16, 14, 32, 44); g.strokeStyle = "#2a2f35"; g.lineWidth = 2; g.strokeRect(16, 14, 32, 44); g.fillStyle = "#ffd23a"; g.beginPath(); g.moveTo(34, 18); g.lineTo(26, 31); g.lineTo(31, 31); g.lineTo(29, 41); g.lineTo(38, 27); g.lineTo(33, 27); g.fill(); g.fillStyle = "#c33"; g.fillRect(21, 47, 5, 5); g.fillStyle = "#3b6"; g.fillRect(29, 47, 5, 5); }),
-  plate: sprite(g => { g.fillStyle = "#c9a13a"; g.beginPath(); g.ellipse(32, 60, 17, 3.6, 0, 0, 7); g.fill(); g.fillStyle = "#5b4a1c"; g.beginPath(); g.ellipse(32, 59.4, 12, 2.2, 0, 0, 7); g.fill(); })
+  // 真上から見た絵。床や天井に貼る
+  plate: sprite(g => { g.fillStyle = "#c9a13a"; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); g.fillStyle = "#5b4a1c"; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fill(); g.fillStyle = "#e8c860"; g.beginPath(); g.arc(32, 32, 9, 0, 7); g.fill(); }),
+  chalk: sprite(g => { g.strokeStyle = "#f4f4ee"; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(32, 58); g.lineTo(32, 8); g.moveTo(14, 26); g.lineTo(32, 7); g.lineTo(50, 26); g.stroke(); }),
+  lamp: sprite(g => { g.fillStyle = "#4a4640"; g.fillRect(6, 18, 52, 28); g.fillStyle = "#fff3d2"; g.fillRect(10, 22, 44, 8); g.fillRect(10, 34, 44, 8); }),
+  // 拾える物と仕掛け
+  kit: sprite(g => { g.fillStyle = "#e9ecee"; g.fillRect(20, 42, 24, 18); g.fillStyle = "#c6281e"; g.fillRect(20, 42, 24, 4); g.fillRect(27, 38, 10, 2); g.fillRect(27, 38, 2, 5); g.fillRect(35, 38, 2, 5); g.beginPath(); g.moveTo(34, 47); g.lineTo(27, 54); g.lineTo(31, 54); g.lineTo(30, 59); g.lineTo(37, 52); g.lineTo(33, 52); g.fill(); }),
+  tab: sprite(g => { g.fillStyle = "#23282d"; g.fillRect(19, 42, 26, 18); g.fillStyle = "#48e07a"; g.fillRect(21, 44, 22, 13); g.fillStyle = "#0d4a24"; g.fillRect(24, 47, 7, 4); g.fillRect(33, 47, 7, 4); g.fillRect(24, 53, 16, 2); }),
+  amulet: sprite(g => { g.fillStyle = "#c8283c"; g.beginPath(); g.moveTo(25, 45); g.lineTo(39, 45); g.lineTo(41, 49); g.lineTo(41, 62); g.lineTo(23, 62); g.lineTo(23, 49); g.fill(); g.strokeStyle = "#ffe08a"; g.lineWidth = 1.6; g.beginPath(); g.arc(32, 42, 3.4, 0, 7); g.stroke(); g.fillStyle = "#ffe08a"; g.fillRect(29, 49, 6, 11); g.fillStyle = "#7a1a24"; g.fillRect(31, 51, 2, 7); }),
+  leverUp: sprite(g => { g.fillStyle = "#30353a"; g.fillRect(27, 34, 10, 30); g.fillStyle = "#59626b"; g.fillRect(24, 34, 16, 14); g.strokeStyle = "#c9ced2"; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 41); g.lineTo(39, 25); g.stroke(); g.fillStyle = "#41d17a"; g.beginPath(); g.arc(39, 24, 4, 0, 7); g.fill(); }),
+  leverDown: sprite(g => { g.fillStyle = "#30353a"; g.fillRect(27, 34, 10, 30); g.fillStyle = "#59626b"; g.fillRect(24, 34, 16, 14); g.strokeStyle = "#c9ced2"; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 41); g.lineTo(43, 50); g.stroke(); g.fillStyle = "#ff4a2e"; g.beginPath(); g.arc(44, 51, 4, 0, 7); g.fill(); }),
+  watcher: sprite(g => { g.fillStyle = "#555c63"; g.fillRect(29, 0, 6, 18); g.fillStyle = "#cfd4d8"; g.fillRect(12, 18, 40, 24); g.fillStyle = "#15181b"; g.beginPath(); g.arc(32, 30, 9, 0, 7); g.fill(); g.fillStyle = "#ff2a1a"; g.beginPath(); g.arc(46, 23, 3, 0, 7); g.fill(); })
 });
-// 床に描いた矢印。見る向きによって、進む先が変わって見える
-const CHALK = [0, 1, 2, 3].map(way => sprite(g => { g.translate(32, 58); g.scale(1, .42); g.rotate(way * Math.PI / 2); g.strokeStyle = "#f4f4ee"; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 11); g.lineTo(0, -11); g.moveTo(-8, -3); g.lineTo(0, -12); g.lineTo(8, -3); g.stroke(); }));
+const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const viewing = () => !!state && state.cam >= 0;
+
+// ---- 設定。このブラウザに覚えておく
+const options = { bright: 100, fov: 100, speed: 100 };
+try { Object.assign(options, JSON.parse(localStorage.getItem("midnight2") || "{}")); } catch (e) {}
+for (const k of Object.keys(options)) { const i = $(k); i.value = options[k]; options[k] = +i.value; i.oninput = () => { options[k] = +i.value; try { localStorage.setItem("midnight2", JSON.stringify(options)); } catch (e) {} }; }
+document.addEventListener("pointerlockchange", () => document.body.classList.toggle("locked", !!document.pointerLockElement));
+const grab = () => { if (document.body.classList.contains("touch") || !canvas.requestPointerLock || document.pointerLockElement) return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
 
 let mate = null, side = "a", helping = false;
-hooks.things = () => {
+hooks.things = now => {
   const things = [], s = state;
   if (!s) return things;
-  things.push([map.box[0] + .5, map.box[1] + .5, ART.box, .3, 1], [map.exit[0] + .5, map.exit[1] + .5, ART.exit, s.f.every(f => f[2] === 2) ? .9 : .1, 1]);
-  map.plates.forEach(p => things.push([p[0] + .5, p[1] + .5, ART.plate, .12, 1]));
+  things.push([map.box[0] + .5, map.box[1] + .5, ART.box, .3, 1], [map.exit[0] + .5, map.exit[1] + .5, ART.exit, s.f.every(f => f[2] === 2) ? .9 : .15, 1]);
+  map.plates.forEach(p => things.push([p[0] + .5, p[1] + .5, ART.plate, .2, 1, 0, { flat: true, z: .012, size: .7 }]));
+  map.lamps.forEach((l, i) => things.push([l[0] + .5, l[1] + .5, ART.lamp, World.power(i, l[0] + .5, l[1] + .5, now), 1, 0, { flat: true, z: .985, size: .5 }]));
+  map.cams.forEach((c, i) => i !== s.cam && things.push([c[0] + .5 - WAYS[c[2]][0] * .33, c[1] + .5 - WAYS[c[2]][1] * .33, ART.watcher, .12, 1, 0, { z: .74, size: .26 }]));
+  map.doors.forEach((d, i) => { const [a, b] = map.grid[d[1] * map.n + d[0] + 1] === "0" ? [1, 0] : [0, 1]; for (const k of [-1, 1]) things.push([d[0] + .5 + (a * .8 - b * .36) * k, d[1] + .5 + (b * .8 - a * .36) * k, s.o[i] ? ART.leverDown : ART.leverUp, .22, 1, 0, { size: .8 }]); });
+  map.items.forEach(([x, y, kind], i) => s.i[i] && things.push([x + .5, y + .5, ART[kind === "charm" ? "amulet" : kind], .45 + Math.sin(now / 300 + i) * .12, 1, 0, { size: 1.1 }]));
   map.cells.forEach((c, i) => s.c[i] && things.push([c[0] + .5, c[1] + .5, ART.cell, .12, 1]));
   s.f.forEach(f => f[2] === 0 && things.push([f[0] + .5, f[1] + .5, ART.fuse, .4, 1]));
-  s.k.forEach(k => things.push([k[0] + .5, k[1] + .5, CHALK[((k[2] - Math.round(Math.atan2(k[1] + .5 - me.y, k[0] + .5 - me.x) / (Math.PI / 2))) % 4 + 4) % 4], .22, .85]));
+  s.k.forEach(k => things.push([k[0] + .5, k[1] + .5, ART.chalk, .3, .85, 0, { flat: true, z: .02, size: .6, turn: k[2] * Math.PI / 2 }]));
+  if (viewing()) things.push([me.x, me.y, MATE[side][0], .1, 1]);
+  for (const g of ghosts) things.push([g.x, g.y, ART[g.kind + (g.angry ? "Angry" : "")], g.kind === "listener" ? .06 : .18, g.kind === "statue" ? 1 : .92, g.kind === "statue" ? 0 : Math.sin(now / 260 + g.x) * .05]);
   if (mate) things.push([mate.x, mate.y, MATE[side === "a" ? "b" : "a"][mate.down ? 1 : 0], mate.light ? .1 : .03, 1]);
   return things;
 };
 hooks.lamp = () => !state || state.down || !state.light || state.bat <= 0 ? .035 : state.bat < 15 ? .45 + Math.random() * .25 : 1;
-// 相棒の懐中電灯が、壁や床や幽霊を照らす
-hooks.glow = (x, y, exact) => {
-  if (!mate || !mate.light) return 0;
-  const dx = x - mate.x, dy = y - mate.y, d = Math.hypot(dx, dy); if (d > 8) return 0;
-  const facing = (dx * Math.cos(mate.a) + dy * Math.sin(mate.a)) / (d || 1); if (facing < .72 && d > .7) return 0;
-  if (exact) for (let i = .4; i < d - .3; i += .4) if (solid(mate.x + dx / d * i | 0, mate.y + dy / d * i | 0)) return 0;
-  return Math.max(0, facing - .7) * 2.6 / (1 + d * d * .16);
+let eyeLevel = .5;
+hooks.draw = now => {
+  if (!state) return;
+  const cam = map.cams[state.cam], bright = options.bright / 100, fear = Math.max(0, 1 - state.near / 5), flicker = 1 - fear * (Math.random() < .2 ? .6 : .1);
+  eyeLevel += ((state.down ? .16 : .52) - eyeLevel) * .15;
+  const view = cam ? { x: cam[0] + .5 - WAYS[cam[2]][0] * .38, y: cam[1] + .5 - WAYS[cam[2]][1] * .38, z: .9, a: cam[2] * Math.PI / 2 + Math.sin(now / 1700) * .35, p: -.42, night: true, torch: 0, dim: .1 }
+    : { x: me.x, y: me.y, z: eyeLevel + Math.sin(bob * 2) * (moving ? .012 : .002), a: me.a, p: me.p, night: false, torch: hooks.lamp() * flicker * bright, dim: .17 * bright };
+  view.fov = options.fov * Math.PI / 180;
+  World.render(now, view, hooks.things(now), mate ? [mate.x, mate.y, mate.a, mate.light ? 1 : 0] : [0, 0, 0, 0]);
 };
-hooks.frozen = () => state && state.down;
-hooks.turnWithQE = false;   // この作品では、Eは助ける、Qは矢印
+hooks.frozen = () => state && (state.down || viewing());
+hooks.look = () => !viewing(); hooks.pitch = true; hooks.speed = () => options.speed / 100;
+hooks.turnWithQE = false;   // この作品では、Eは使う・助ける、Qは矢印
+/// 手が届く扉の番号。なければ -1
+function doorNear() { let best = -1, near = 1.4; map.doors.forEach((d, i) => { const far = Math.hypot(d[0] + .5 - me.x, d[1] + .5 - me.y); if (far < near) { near = far; best = i; } }); return best; }
+const canHelp = () => mate && mate.down && !state.down && Math.hypot(mate.x - me.x, mate.y - me.y) < 1.2;
+function watch(step) {
+  if (!state || state.down) return;
+  if (!state.tab) { if (!step) say("監視カメラを見るには、どこかに落ちている端末が必要だ"); return; }
+  const n = map.cams.length, next = step ? (state.cam + step + n) % n : viewing() ? -1 : lastCam; if (next >= 0) lastCam = next;
+  net.send({ t: "use", k: "cam", on: next }); tone(1200, 900, .06, .08, "square"); noiseBurst(.12, 3000, .12);
+}
+let lastCam = 0;
 addEventListener("blur", () => hooks.act("KeyE", false));
 hooks.act = (key, on) => {
   const use = { KeyF: "light", KeyQ: "chalk", Space: "call", KeyR: "call" }[key];
   if (use && on) net.send({ t: "use", k: use });
+  if (!state) return;
+  if (key === "KeyC" && on) watch(0);
+  if (viewing() && on && /^(KeyA|ArrowLeft|KeyD|ArrowRight)$/.test(key)) watch(/D|Right/.test(key) ? 1 : -1);
+  if (key === "KeyE" && on && !state.down && !viewing() && !canHelp() && doorNear() >= 0) return net.send({ t: "use", k: "lever" });
   if (key === "KeyE" && on !== helping) { helping = on; net.send({ t: "use", k: "help", on }); }
 };
 document.querySelectorAll(".tool").forEach(b => { for (const [event, on] of [["touchstart", true], ["touchend", false], ["touchcancel", false]]) b.addEventListener(event, e => { e.preventDefault(); if (active) hooks.act(b.dataset.key, on); }); });
 
 function hud() {
   const s = state, done = s.f.filter(f => f[2] === 2).length, far = Math.hypot(mate.x - me.x, mate.y - me.y);
-  $("me").innerHTML = `${map.night}日目の夜<br>配電盤 ${done} / ${map.need}<br>お守り ${s.charms}${s.carry ? "<br>ヒューズを持っている" : ""}<span class="cell ${s.bat < 20 ? "low" : ""}"><i style="width:${s.bat}%"></i></span>`;
+  $("me").innerHTML = `${map.night}日目の夜<br>配電盤 ${done} / ${map.need}<br>お守り ${"●".repeat(s.charms)}${"○".repeat(Math.max(0, 2 - s.charms))}${s.carry ? "<br>ヒューズを持っている" : ""}${s.kit ? "<br>起き上がり装置" : ""}${s.tab ? "<br>監視カメラの端末（C）" : ""}<span class="cell ${s.bat < 20 ? "low" : ""}"><i style="width:${s.bat}%"></i></span>`;
   $("mate").innerHTML = mate.down ? `<span class="problem">相棒が倒れた！<br>あと${mate.down[0]}秒</span>` : `相棒${mate.carry ? "（ヒューズ）" : ""}<br>${mate.light ? "灯りあり" : "灯りなし"}`;
   // 呼ばれている間だけ、相棒のいる方向が分かる
   const call = $("call"), turn = Math.atan2(mate.y - me.y, mate.x - me.x) - me.a; call.style.display = mate.call || mate.down ? "block" : "none"; call.style.transform = `rotate(${turn - Math.PI / 2}rad)`;
   document.body.classList.toggle("fallen", !!s.down); $("down").style.display = s.down ? "grid" : "none";
-  if (s.down) $("down").innerHTML = `<div>倒れてしまった……<b>${s.down[0]}</b>相棒を呼ぼう（スペース）${s.down[1] ? `<br>助け起こされている ${Math.round(s.down[1] * 100)}%` : ""}</div>`;
+  if (s.down) $("down").innerHTML = `<div>倒れてしまった……<b>${s.down[0]}</b>${s.kit ? "Eを押し続けると、装置で自分で起き上がれる" : "相棒を呼ぼう（スペース）"}${s.down[1] ? `<br>起き上がっている ${Math.round(s.down[1] * 100)}%` : ""}</div>`;
   const at = (c, r = .75) => Math.hypot(c[0] + .5 - me.x, c[1] + .5 - me.y) < r; let hint = "";
+  const door = doorNear(), hide = map.hides.some(h => at([2 * h[1][0] - h[0][0], 2 * h[1][1] - h[0][1]], .7));
+  document.body.classList.toggle("viewing", viewing()); $("cam").style.display = viewing() ? "block" : "none";
+  if (viewing()) { const c = $("cam"); c.children[0].textContent = s.near < 5 ? "後ろに気配がする……" : ""; c.children[1].textContent = `CAM ${s.cam + 1} / ${map.cams.length}`; c.children[2].textContent = "A・Dで切り替え　Cで閉じる"; }
+  $("mouse").style.display = document.pointerLockElement || viewing() || s.down || s.time > 60 ? "none" : "block";
   if (mate.down && far < 1.2 && !s.down) hint = `Eを押し続けて助ける<i><u style="width:${mate.down[1] * 100}%"></u></i>`;
+  else if (s.hid) hint = "隠れている。ここなら幽霊に見つからない";
   else if (map.plates.some(p => at(p, .5))) hint = "スイッチに乗っている間、どこかの鉄格子が開く";
   else if (map.gates.some((g, i) => s.d[i] && at(g, 1.2))) hint = "鉄格子が閉まっている。相棒にスイッチを探してもらおう";
   else if (at(map.box) && !s.carry && done < map.need) hint = "ここにヒューズを運ぶ";
   else if (at(map.exit)) hint = done < map.need ? "電気がないと開かない" : "相棒を待とう";
+  else if (door >= 0) hint = s.o[door] ? "E：レバーを上げて扉を開ける" : "E：レバーを下げて扉を閉める";
+  else if (hide) hint = "木の引き戸の奥は隠れ部屋。中に入れば幽霊は追ってこない";
   $("hint").innerHTML = s.down ? "" : hint;
 }
 
 const SAY = {
   fuse: ["ヒューズを拾った。配電盤まで運ぼう", "相棒がヒューズを拾った"], battery: ["電池を見つけた", ""],
-  power: ["ヒューズを入れた", "相棒がヒューズを入れた"], rescued: ["助けられた！", "助け起こした！"], down: ["", "相棒が捕まった！ 助けに行こう"], call: ["相棒を呼んだ", "相棒が呼んでいる"]
+  power: ["ヒューズを入れた", "相棒がヒューズを入れた"], rescued: ["助けられた！", "助け起こした！"], down: ["", "相棒が捕まった！ 助けに行こう"], selfup: ["装置で起き上がった！", "相棒が自力で起き上がった！"],
+  kit: ["起き上がり装置を拾った。倒れたらEを押し続けよう", "相棒が起き上がり装置を拾った"], tab: ["端末を拾った。Cで監視カメラを見られる", "相棒が監視カメラの端末を拾った"],
+  amulet: ["お守りを拾った", "相棒がお守りを拾った"], stuck: ["何かが挟まっていて閉まらない", ""], call: ["相棒を呼んだ", "相棒が呼んでいる"]
 };
 const CHASE = { wander: "……気づかれた", statue: "石のこすれる音がする。目を離すな", listener: "足音を聞かれた。走るな" };
 net = Midnight("duo", {
   map(m) {
-    map = m; side = m.side; map.wall = Uint8Array.from(m.grid, Number); state = null; mate = null; ghosts = []; helping = false;
-    me = { x: m.x, y: m.y, a: map.grid[m.n + 2] === "0" ? 0 : Math.PI / 2 }; active = true; net.send({ t: "use", k: "help", on: false }); sound(); say("相棒とはぐれないように", 4000);
+    map = m; side = m.side; map.wall = Uint8Array.from(m.grid, Number); state = null; mate = null; ghosts = []; helping = false; lastCam = 0; World.changed();
+    me = { x: m.x, y: m.y, p: 0, a: map.grid[m.n + 2] === "0" ? 0 : Math.PI / 2 }; active = true; net.send({ t: "use", k: "help", on: false }); sound(); grab(); say("相棒とはぐれないように", 4000);
   },
   s(m) {
-    state = m; map.gates.forEach((g, i) => map.wall[g[1] * map.n + g[0]] = m.d[i] ? 3 : 0);
+    if (!state || String(state.d) !== String(m.d) || String(state.o) !== String(m.o)) World.changed();
+    if (m.down && !(state && state.down)) helping = false;      // 倒れたら、Eを押し直して装置を使う
+    state = m; map.gates.forEach((g, i) => map.wall[g[1] * map.n + g[0]] = m.d[i] ? 3 : 0); map.doors.forEach((d, i) => map.wall[d[1] * map.n + d[0]] = m.o[i] ? 2 : 0);
     const old = mate, [x, y, a, light, down, carry, call] = m.mate, jump = !old || Math.hypot(old.tx - x, old.ty - y) > 1.5;
     mate = { x: jump ? x : old.x, y: jump ? y : old.y, tx: x, ty: y, a, light, down, carry, call };
     setGhosts(m.g); active = true; hud();
@@ -143,21 +204,23 @@ net = Midnight("duo", {
       const mine = who === side;
       if (SAY[kind]) { const text = SAY[kind][mine ? 0 : 1]; if (text) say(text); }
       if (kind === "chase") { say(CHASE[who], 1800); who === "statue" ? noiseBurst(.4, 300, .9) : tone(900, 180, .7, .16, "sawtooth"); }
-      if (kind === "fuse" || kind === "rescued") tone(520, 1040, .3, .2, "triangle"); if (kind === "battery" && mine) tone(700, 900, .15, .15, "square");
+      if (["fuse", "rescued", "selfup", "kit", "tab", "amulet"].includes(kind)) tone(520, 1040, .3, .2, "triangle"); if (kind === "battery" && mine) tone(700, 900, .15, .15, "square");
       if (kind === "power") { tone(110, 220, .9, .3, "sawtooth"); if (m.f.every(f => f[2] === 2)) say("電気が戻った。2人で出口へ！", 4000); }
       if (kind === "down") { hurt = mine ? 1 : .35; noiseBurst(.7, 900, .8); tone(300, 60, .9, .4, "sawtooth"); }
-      if (kind === "charm") { hurt = 1; tone(880, 440, 1.6, .25, "triangle"); say("お守りが砕けた。入口に戻された……", 4000); }
-      if (kind === "gate") noiseBurst(.3, 420, .5); if (kind === "call" && !mine) { tone(620, 820, .18, .2); setTimeout(() => tone(620, 820, .18, .2), 230); }
+      if (kind === "charm") { hurt = 1; tone(880, 440, 1.6, .25, "triangle"); say("お守りが砕けて、生き返った！ 幽霊は巣に戻った", 4000); }
+      if (kind === "gate") noiseBurst(.3, 420, .5); if (kind === "crumble") { noiseBurst(.6, 700, 1.1); tone(160, 40, .9, .25, "sawtooth"); say("石像が砕けて消えた"); } if (kind === "door") { noiseBurst(.55, 260, .45); tone(90, 50, .35, .3, "square"); } if (kind === "call" && !mine) { tone(620, 820, .18, .2); setTimeout(() => tone(620, 820, .18, .2), 230); }
     }
   },
   fix(m) { me.x = m.x; me.y = m.y; },
-  pause() { active = false; keys.clear(); helping = false; $("down").style.display = "none"; $("hint").innerHTML = ""; $("call").style.display = "none"; document.body.classList.remove("fallen"); if (document.pointerLockElement) document.exitPointerLock(); },
+  pause() { active = false; keys.clear(); helping = false; document.body.classList.remove("viewing"); $("cam").style.display = $("mouse").style.display = "none"; $("down").style.display = "none"; $("hint").innerHTML = ""; $("call").style.display = "none"; document.body.classList.remove("fallen"); if (document.pointerLockElement) document.exitPointerLock(); },
   help(panel, el) {
-    el("small", "ヒューズを1人1個ずつ配電盤まで運び、全部そろったら2人で出口へ。鉄格子は、相棒が床のスイッチに乗っている間だけ開きます。捕まって倒れたら、60秒以内に相棒が助けます。間に合わないとお守りが1つ砕けて入口に戻り、お守りがなければ終わりです。", panel);
-    el("small", "WASDで移動、マウスで見回す（画面をクリック）、Shiftで走る。F 灯り / E 長押しで助ける / Q 床に矢印 / スペース 相棒を呼ぶ", panel);
-    el("small", "幽霊は3種類。白い霊は灯りと足音に寄ってきます。石像は、灯りで照らして見ている間だけ動けません。耳の大きな霊は目が見えませんが、走る音を遠くから聞きつけます。", panel);
+    el("small", "ヒューズを1人1個ずつ配電盤まで運び、全部そろったら2人で出口へ。鉄格子は、相棒が床のスイッチに乗っている間だけ開きます。捕まって倒れたら、60秒以内に相棒が助けるか、拾った「起き上がり装置」で自分で起きます。間に合わなくても、お守りがあればその場で生き返ります（2人で2つまで）。", panel);
+    el("small", "幽霊に追われたら、扉を抜けて横のレバー（E）で閉めるか、木の引き戸の隠れ部屋に入りましょう。端末を拾うと、Cで監視カメラを見られます。", panel);
+    el("small", "WASDで移動、マウスで上下左右を見回す（画面をクリック）、Shiftで走る。E レバー・長押しで助ける / F 灯り / C 監視カメラ / Q 床に矢印 / スペース 相棒を呼ぶ", panel);
+    el("small", "幽霊は3種類。白い霊は灯りと足音に寄ってきます。石像は、灯りで照らして見ている間だけ動けず、6秒照らし続けると砕けて消えます。耳の大きな霊は目が見えませんが、走る音を遠くから聞きつけます。", panel);
   }
 });
+if (!World.start()) $("lobby").innerHTML = "<h1>3Dを表示できません</h1><p>ブラウザの設定で「グラフィック アクセラレーション」をオンにして、開き直してください。</p>";
 // 相棒の動きをなめらかにする
 setInterval(() => { if (mate && active) { mate.x += (mate.tx - mate.x) * .3; mate.y += (mate.ty - mate.y) * .3; } }, 16);
 </script>

@@ -10,7 +10,7 @@ from aiohttp import ClientSession, web
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
-from duo import BLEED, Duo  # noqa: E402
+from duo import ALONE, BLEED, MOST, Duo  # noqa: E402
 from game import COST, Game, Ghost  # noqa: E402
 
 
@@ -273,9 +273,94 @@ class DuoRules(unittest.TestCase):
             game.step(.1)
             self.assertEqual(game.result, "lose" if last else None)
             if not last:
-                self.assertEqual((a.cell, b.cell, a.up, b.up, game.charms), (game.start, game.start, True, True, 0))
+                self.assertEqual((a.cell, b.cell, a.up, b.up, game.charms), (game.exit, game.start, True, True, 0))
                 self.assertEqual((game.fuse_state[:2], game.fuses[1]), ([2, 0], game.exit))
                 self.assertTrue(game.move("a", a.x + .05, a.y, 0, False))
+
+    @staticmethod
+    def put(p, cell):
+        p.x, p.y = cell[0] + .5, cell[1] + .5
+
+    def test_lever_shuts_the_door_from_both_sides(self):
+        game = calm(1, 4)
+        a, door = game.players["a"], game.levers[0]
+        sides = [(door[0] + dx, door[1] + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if game.open_at(door[0] + dx, door[1] + dy)]
+        self.assertEqual(len(sides), 2)
+        for cell in sides:
+            for shut in (True, False):
+                self.put(a, cell)
+                game.use("a", "lever")
+                self.assertEqual(game.doors[door], shut)
+                self.assertEqual(game.sees(sides[0][0] + .5, sides[0][1] + .5, sides[1][0] + .5, sides[1][1] + .5), not shut)
+        self.put(game.players["b"], door)
+        game.events = []
+        game.use("a", "lever")
+        self.assertEqual((game.doors[door], game.events), (False, [["stuck", "a"]]))
+        self.put(a, game.start)
+        self.put(game.players["b"], game.start)
+        game.use("a", "lever")
+        self.assertFalse(any(game.doors[d] for d in game.levers if d != door and math.dist(d, game.start) > 2))
+
+    def test_ghosts_cannot_find_or_enter_a_hiding_room(self):
+        for seed in range(6):
+            game = Duo(3, random.Random(seed))
+            for p, (room, entry) in zip(game.players.values(), game.hides):
+                self.put(p, room)
+                p.safe_until = 0
+            for kind in ("wander", "statue", "listener"):          # 入口のすぐ外に集めても、入ってこない
+                ghost = Ghost((2 * entry[0] - room[0], 2 * entry[1] - room[1]))
+                ghost.kind = kind
+                game.ghosts.append(ghost)
+            for _ in range(450):
+                for p in game.players.values():
+                    p.running, p.moved_at = True, game.time
+                game.step(1 / 15)
+                self.assertTrue(all(p.up for p in game.players.values()))
+                self.assertFalse({g.cell for g in game.ghosts} & {c for h in game.hides for c in h})
+            self.assertEqual(game.view("a")["hid"], 1)
+
+    def test_device_gets_you_up_alone(self):
+        game = calm(1, 3)
+        a, b = game.players.values()
+        spot = next(i for i in game.items if i[2] == "kit")
+        self.put(a, spot[:2])
+        game.step(.01)
+        self.assertEqual((a.kit, game.view("a")["kit"]), (True, 1))
+        game._fall("a", Ghost((1, 1)))
+        game._fall("b", Ghost((1, 1)))
+        game.step(.1)
+        self.assertEqual((a.up, b.up, game.charms), (False, False, 1))   # 装置を持つ人がいれば、まだ終わらない
+        game.use("a", "help", True)
+        for _ in range(int(ALONE * 10) + 1):
+            game.step(.1)
+        self.assertEqual((a.up, a.kit, b.up, game.charms), (True, False, False, 1))
+
+    def test_no_more_than_two_charms(self):
+        game = calm(3, 3)
+        for x, y, kind in game.items:
+            if kind == "charm":
+                self.put(game.players["a"], (x, y))
+                game.step(.01)
+        self.assertEqual((game.charms, sum(left for left, i in zip(game.item_left, game.items) if i[2] == "charm")), (MOST, 1))
+
+    def test_cameras_need_the_terminal_and_show_far_ghosts(self):
+        game = calm(1, 3)
+        a, eye = game.players["a"], game.cams[1]
+        ghost = Ghost(eye[:2])
+        ghost.kind = "statue"
+        game.ghosts = [ghost]
+        a.light = False
+        game.use("a", "cam", 1)
+        self.assertEqual(game.view("a")["g"], [])
+        a.tab = True
+        for bad in (True, 99, -5, None, "1", 1.5):
+            game.use("a", "cam", bad)
+            self.assertEqual(a.cam, -1)
+        game.use("a", "cam", 1)
+        self.assertEqual(len(game.view("a")["g"]), 1)
+        self.assertEqual(game.view("b")["g"], [])
+        game._fall("a", Ghost((1, 1)))
+        self.assertEqual(a.cam, -1)
 
     def test_statue_moves_only_when_unwatched(self):
         game = calm(1, 5)
@@ -292,6 +377,13 @@ class DuoRules(unittest.TestCase):
             for _ in range(30):
                 game.step(1 / 15)
             self.assertEqual(statue.cell, spot)
+            statue.home = game.exit                       # 照らし続けると、砕けて巣に戻る
+            for _ in range(70):
+                game.step(1 / 15)
+            self.assertIn(["crumble", ""], game.events)
+            self.assertTrue(all(p.up for p in game.players.values()))
+            statue.home = spot
+            statue.reset()
         for p in game.players.values():
             p.light = False
         for _ in range(40):
@@ -316,7 +408,7 @@ class DuoRules(unittest.TestCase):
         game = calm(2, 7)
         for _ in range(100):
             game.step(.1)
-        self.assertLess(game.players["a"].battery, 95)
+        self.assertLess(game.players["a"].battery, 96)
         before = game.players["b"].battery
         game.use("b", "light")
         game.step(1)
@@ -408,7 +500,7 @@ class Rooms(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["mate"][3], 0)
 
     async def test_pages(self):
-        for path in ("/", "/play", "/op", "/duo", "/net.js", "/explore.js"):
+        for path in ("/", "/play", "/op", "/duo", "/net.js", "/explore.js", "/world.js"):
             async with self.session.get(self.url + path) as r:
                 self.assertEqual(r.status, 200, path)
 

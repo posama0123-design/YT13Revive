@@ -11,7 +11,7 @@ def read(name):
 
 def build():
     page = read("duo.html")
-    for tag, names in (("net.js", ("engine.js", "peer.js", "net.js")), ("explore.js", ("explore.js",))):
+    for tag, names in (("net.js", ("engine.js", "peer.js", "net.js")), ("explore.js", ("explore.js",)), ("world.js", ("world.js",))):
         old = '<script src="/%s"></script>' % tag
         assert page.count(old) == 1, tag
         page = page.replace(old, "".join("<script>\n%s</script>\n" % read(n) for n in names).rstrip("\n"))

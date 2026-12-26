@@ -17,7 +17,8 @@ const Duo = require(process.argv[1]), games = JSON.parse(require('fs').readFileS
 for (const s of games) {
   const g = new Duo(s.night, () => 0);
   Object.assign(g, { grid: s.grid, gates: s.gates, shut: s.gates.map(() => true), fuses: s.fuses, fuseState: s.fuses.map(() => 0), cells: s.cells,
-    cellLeft: s.cells.map(() => true), exit: s.exit, box: s.box, need: s.need, ghosts: s.ghosts.map(v => new Duo.Ghost(v[0], v[1])) });
+    cellLeft: s.cells.map(() => true), exit: s.exit, box: s.box, need: s.need,
+    doors: s.doors, closed: s.doors.map(() => false), hides: s.hides, items: s.items, itemLeft: s.items.map(() => true), cams: s.cams, lamps: s.lamps, ghosts: s.ghosts.map(v => new Duo.Ghost(v[0], v[1])) });
   out.push(s.script.map(turn => { for (const [k, ...v] of turn) if (k === 'put') Object.assign(g.players[v[0]], { x: v[1], y: v[2] }); else g[k](...v); g.step(.1); const e = g.events; g.events = []; return [g.result, e, g.view('a'), g.view('b')]; }));
 }
 console.log(JSON.stringify(out));
@@ -62,7 +63,7 @@ class Engine(unittest.TestCase):
         for seed in range(12):
             game, rng, script, states = Duo(seed % 3 + 1, random.Random(seed)), random.Random(seed + 99), [], []
             start = dict(night=game.night, grid=game.grid, gates=game.gates, fuses=list(game.fuses), cells=game.cells, exit=game.exit,
-                         box=game.box, need=game.need, ghosts=[(g.home, g.kind) for g in game.ghosts])
+                         box=game.box, need=game.need, doors=game.levers, hides=game.hides, items=game.items, cams=game.cams, lamps=game.lamps, ghosts=[(g.home, g.kind) for g in game.ghosts])
             game.rng = First()
             spots = [(x, y) for y in range(game.size) for x in range(game.size) if not game.grid[y][x]]
             for turn in range(500):
@@ -76,12 +77,15 @@ class Engine(unittest.TestCase):
                         acts += [["put", side, p.x, p.y], ["use", side, "help", True]]
                     elif rng.random() < .03:       # ときどき、仕掛けのある場所や幽霊のそばへ飛ばす
                         near = [g.cell for g in game.ghosts]
-                        spot = rng.choice([rng.choice(spots), rng.choice(near), rng.choice(game.gates)[2], game.box, game.exit, rng.choice(game.fuses)])
+                        spot = rng.choice([rng.choice(spots), rng.choice(near), rng.choice(game.gates)[2], game.box, game.exit, rng.choice(game.fuses),
+                                           rng.choice(rng.choice(game.hides)), rng.choice(game.levers), rng.choice(game.items)[:2]])
                         if game.open_at(*spot) and p.up:
                             p.x, p.y = spot[0] + .5, spot[1] + .5
                             acts.append(["put", side, p.x, p.y])
-                    if not helping and rng.random() < .12:
-                        what, on = rng.choice(["light", "help", "help", "help", "chalk", "call"]), rng.random() < .85
+                    if not helping and rng.random() < .15:
+                        what, on = rng.choice(["light", "help", "help", "help", "chalk", "call", "lever", "lever", "cam"]), rng.random() < .85
+                        if what == "cam":
+                            on = rng.choice([-1, 0, 1, 2, 99, True, None, 1.5])
                         game.use(side, what, on)
                         acts.append(["use", side, what, on])
                     way, far = rng.random() * 6.3, rng.choice([0, .1, .19, .3]) * (not helping)
@@ -98,7 +102,7 @@ class Engine(unittest.TestCase):
         for n, (a, b) in enumerate(zip(want, node(REPLAY, games))):
             for turn, (x, y) in enumerate(zip(a, b)):
                 self.close(json.loads(json.dumps(x)), y, (n, turn))
-        self.assertGreaterEqual(seen, {"call", "chalk", "fuse", "power", "gate", "down", "rescued", "chase", "charm"})
+        self.assertGreaterEqual(seen, {"call", "chalk", "fuse", "power", "gate", "down", "rescued", "chase", "charm", "door", "stuck", "kit", "tab", "amulet", "selfup"})
 
     def test_buildings_can_be_finished(self):
         """JS版が作った建物で、格子の外がすべてつながり、部屋にはスイッチを踏めば入れる"""
@@ -119,8 +123,17 @@ class Engine(unittest.TestCase):
             self.assertEqual(len(gates), m["night"])
             self.assertEqual(len(m["fuses"]), m["need"])
             self.assertEqual(len({tuple(f) for f in m["fuses"]}), m["need"])
-            for spot in [m["exit"], m["box"], *m["plates"], *m["cells"], *(g[0] for g in m["ghosts"]), *m["fuses"][len(rooms):]]:
+            for spot in [m["exit"], m["box"], *m["plates"], *m["cells"], *m["doors"], *m["lamps"], *(c[:2] for c in m["cams"]), *(i[:2] for i in m["items"]), *(g[0] for g in m["ghosts"]), *m["fuses"][len(rooms):]]:
                 self.assertIn(tuple(spot), out)
+            self.assertGreaterEqual(len(m["hides"]), 4, "隠れ部屋が少ない")
+            self.assertGreaterEqual(len(m["doors"]), 8, "扉が少ない")
+            used = [*map(tuple, m["fuses"]), *map(tuple, m["cells"]), *(tuple(i[:2]) for i in m["items"]), *map(tuple, m["plates"]), tuple(m["box"]), tuple(m["exit"]), (1, 1)]
+            self.assertEqual(len(used), len(set(used)), "同じ場所に2つ置いた")
+            for room, entry in m["hides"]:
+                self.assertIn(tuple(room), out)
+                self.assertNotIn(tuple(room), reach(set(gates) | {tuple(entry)}))   # 入口は1つだけ
+                self.assertNotIn(tuple(room), used + [tuple(g[0]) for g in m["ghosts"]])
+                self.assertNotIn(tuple(entry), map(tuple, m["doors"]))
             for gate, room in zip(gates, rooms):
                 self.assertNotIn(room, out)
                 self.assertIn(room, reach(set(gates) - {gate}))
