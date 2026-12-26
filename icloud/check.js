@@ -34,7 +34,7 @@ function ask(model) {
 }
 
 (async () => {
-  for (const [name, model] of [['iPhone 4s', 'iPhone4,1'], ['iPhone 5', 'iPhone5,1']]) {
+  for (const [name, model] of [['iPhone 4s', 'iPhone4,1'], ['iPhone 5s', 'iPhone6,1']]) {
     const results = await Promise.all(Array.from({ length: 5 }, () => ask(model)));
     console.log(`${name} (${model}): ${results.join(', ')}`);
   }

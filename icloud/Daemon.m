@@ -1,7 +1,7 @@
 // iCloud 9 Revive: iPhone 4s(iOS 9)から、Appleのログイン用サーバーに再びつながるようにする。
 //
 // gsa.apple.comのパスワード確認の窓口は、機種名が「iPhone4,1」(4s)の通信を必ず503で断る。
-// 同じ通信でも、機種名が「iPhone5,1」(iPhone 5)なら受け付ける(2026年12月に確認。check.jsで調べられる)。
+// 同じ通信でも、機種名が「iPhone6,1」(iPhone 5s)なら受け付ける(2026年12月に確認。check.jsで調べられる)。
 // そこで、ログインを担当するプロセス(主にakd)が名乗る機種名だけを変える。iOSの版、パスワード、コードには触れない。
 // 通信は今までどおり、iPhoneからAppleへ直接HTTPSで行う。証明書の検査も変えない。
 
@@ -12,7 +12,7 @@
 #import "Event.h"
 
 static NSString *const kReal = @"<iPhone4,1>";
-static NSString *const kShown = @"<iPhone5,1>";
+static NSString *const kShown = @"<iPhone6,1>";
 static NSString *const kHeader = @"X-MMe-Client-Info";
 static NSString *const kHost = @"gsa.apple.com";
 

@@ -5,7 +5,7 @@
 // パスワード、Apple ID、コード、トークンは扱わない。
 
 #define DR_NAME "iCloud"
-#define DR_VERSION "0.1.1"
+#define DR_VERSION "0.1.2"
 #import "../common/RemoteLog.h"
 #import <mach-o/dyld.h>
 #import <signal.h>
@@ -103,7 +103,8 @@ static void ICRollCall(int process, pid_t pid) {
             return;
         }
         restarted[process] = YES;
-        int result = kill(pid, SIGTERM) == 0 ? 0 : errno;
+        // SIGTERMは無視される（4sの実機で確認）ので、SIGKILLを使う。iOSがすぐに起動し直す
+        int result = kill(pid, SIGKILL) == 0 ? 0 : errno;
         DRLog(@"%s: 書き換えが入っていないので起動し直します (%d)", ICProcesses[process], result);
     });
 }
