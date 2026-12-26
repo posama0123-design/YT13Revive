@@ -19,7 +19,7 @@ import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
-from . import net, pb, render
+from . import net, pb, render, screen
 from .config import PROJECT_DIR, SERVER_DIR
 from .innertube import CHANNEL_ID, VIDEO_ID, Innertube, MixedFeed
 from .playback import Playback, Unplayable, _quality, itag
@@ -46,6 +46,7 @@ class Service:
         self.cfg = cfg
         self.yt = Innertube(cfg)
         self.play = Playback(cfg)
+        self.screen = screen.Screen()
         self.feeds = {"home": MixedFeed(self.yt, cfg["home_queries"]),
                       "trending": MixedFeed(self.yt, cfg["trending_queries"])}
         self.choice, self.offered, self.choice_lock = 0, None, threading.Lock()
@@ -393,7 +394,8 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("処理に失敗: %s", self.path[:200])
             self.fail(502, e)
         else:
-            log.info("%s %s %.2f秒", self.command, self.path[:110], time.time() - started)
+            if not self.path.startswith("/screen/"):   # 1秒に何度も来るので記録しない
+                log.info("%s %s %.2f秒", self.command, self.path[:110], time.time() - started)
 
     do_GET = do_POST = do_HEAD = handle_request
 
@@ -410,6 +412,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/relay/"):
             host, _, rest = path[len("/relay/"):].partition("/")
             return self.relay(host.lower(), "/" + rest, parts.query, body)
+        if path == "/screen" or path.startswith("/screen/"):
+            return self.iphone_screen(path, parts.query, body)
         play = self.service.play
         m = re.match(r"^/hls/([\w-]{11})/([\w.-]+)\.m3u8$", path)
         if m:
@@ -454,6 +458,30 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self.send(self.status_page(), ctype="text/html; charset=utf-8")
         self.send(b"", 404, "text/plain")
+
+    def iphone_screen(self, path, query, body):
+        """PC Mirror 9。受け取るのはLANから、見せるのはこのPCの中だけ。"""
+        shown = self.service.screen
+        if self.command == "POST":
+            if path == "/screen/frame":
+                if shown.put(body):
+                    log.info("iPhoneの画面を受け取っています。見るには http://127.0.0.1:%d/screen", self.cfg["port"])
+            elif path == "/screen/stop":
+                shown.stop()
+                log.info("iPhoneの画面の表示が終わりました")
+            return self.send(status=204)
+        if not screen.is_local_viewer(self.client_address[0], self.headers):
+            return self.send(b"", 403, "text/plain")
+        private = {"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin",
+                   "X-Frame-Options": "DENY"}
+        if path == "/screen":
+            return self.send(screen.PAGE, ctype="text/html; charset=utf-8", headers=private)
+        if path != "/screen/next":
+            return self.send(b"", 404, "text/plain")
+        asked = parse_qs(query).get("after", ["0"])[0]
+        number, image, live = shown.after(int(asked) if asked.isdigit() else 0)
+        private.update({"X-Number": str(number), "X-Live": "1" if live else "0"})
+        self.send(image or b"", 200 if image else 204, "image/jpeg", private)
 
     def relay(self, host, path, query, body):
         if path.startswith("/youtubei/v1/"):

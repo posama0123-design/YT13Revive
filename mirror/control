@@ -1,0 +1,10 @@
+Package: com.yt13revive.mirror
+Name: PC Mirror 9
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Shows the iPhone screen on your own PC over Wi-Fi (beta). View only, no sound.
+ Needs the YT13 Revive relay server on the PC. Nothing is sent until you press Start.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Utilities
+Depends: mobilesubstrate, firmware (>= 9.0), firmware (<< 11.0)

@@ -20,6 +20,7 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`icloud/`**: iPhone 4sのiCloudログイン用のTweak（試験版）。PCは使いません。
 - **`phone/`**: PCのブラウザとiPhone 4sで通話する「[NetPhone](phone/README.md)」（試験版）。
 - **`screenrec/`**: iOS 9の画面を動画に録る「Screen Rec 9」（試験版）。
+- **`mirror/`**: iPhoneの画面をPCに映す「PC Mirror 9」（試験版）。
 - **`midnight/`**: PCとiPhone 4sで遊ぶ2人協力ホラー「[真夜中オペレーター](midnight/README.md)」（試験版）。
 - **`retro3/`**: iPhone OS 3とiOS 6の世界を作り直した「[Retro OS](retro3/README.md)」（試験版）。[ブラウザでも試せます](https://posama0123-design.github.io/YT13Revive/retro3/)。
 - **`common/`**: 複数のアプリで共用する部品。
@@ -132,6 +133,20 @@ iPhoneの画面を動画に録るアプリです。PCは使いません。**実�
 - 録画した動画は `/var/mobile/Documents/ScreenRec` に入り、アプリから「写真」に保存できます。
 - 録画の本体はSpringBoardの中で動きます。ホーム画面の調子が悪くなったら、Cydiaでこのパッケージを削除してください。
 
+## PC Mirror 9（試験版）
+
+iPhoneの画面を、Wi-Fi経由で自分のPCのブラウザに映すアプリ（`mirror/`）です。見るだけで、PCからの操作はできません。音も出ません。**実機での動作は未確認です。**
+
+1. PCで `start.bat` を開いておきます。
+2. iPhoneの「PCに映す」を開き、「開始」を押します。
+3. PCのブラウザで `http://127.0.0.1:8013/screen` を開きます。
+
+- 送るのは「開始」を押したときだけです。送っている間は、画面の上に必ず赤い印が出ます。印を押すか、画面を消すと止まります。止め忘れても1時間で止まります。
+- PCは最後の1枚だけをメモリに置き、ファイルには保存しません。映像を見られるのは、サーバーを動かしているPCの中からだけです。
+- 画面が変わったときだけ送るので、動きは滑らかではありません（多くて1秒に10枚）。
+
+> [!CAUTION]
+> 通知やメッセージも、画面に出れば全部映ります。iPhoneとPCの間は暗号化されないので、信頼できるWi-Fiで使い、パスワードを入れるときは止めてください。
 ## 自分のリポジトリで公開する場合
 
 フォークして手を加えるときは、リポジトリの **Settings → Pages → Source** を **GitHub Actions** にします。`main` に送るたびにdebのビルドと公開が自動で行われます。公開先のURLは `server/config.json` の `repo_url` に書きます。書き方は `server/config.example.json` を参照してください。

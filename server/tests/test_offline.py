@@ -23,7 +23,7 @@ except ImportError:   # この中のテストでは動画の取り出しを使�
     sys.modules["yt_dlp"] = fake
 
 import build_repo  # noqa: E402
-from ytrelay import config, pb, render  # noqa: E402
+from ytrelay import config, pb, render, screen  # noqa: E402
 from ytrelay.app import Service, make_server, on_datagram  # noqa: E402
 from ytrelay.innertube import items_of, last_token  # noqa: E402
 from ytrelay.playback import Playback, is_media_host, mp4_ranges  # noqa: E402
@@ -211,6 +211,54 @@ class Http(unittest.TestCase):
         with socket.create_connection(("127.0.0.1", self.port), 5) as s:
             s.sendall(b"POST /log HTTP/1.1\r\nHost: x\r\nContent-Length: 99999999999\r\n\r\n")
             self.assertIn(b"502", s.recv(64))
+
+
+class IPhoneScreen(unittest.TestCase):
+    JPEG = b"\xff\xd8" + b"x" * 5000
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = make_server(dict(config.DEFAULTS, repo_url=""), "127.0.0.1", 0)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def ask(self, path, data=None, headers=None, host="127.0.0.1"):
+        request = urllib.request.Request("http://%s:%d%s" % (host, self.port, path), data, headers or {})
+        try:
+            with urllib.request.urlopen(request, timeout=9) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def test_picture_reaches_this_pc_only(self):
+        self.assertEqual(self.ask("/screen/frame", self.JPEG)[0], 204)
+        status, headers, body = self.ask("/screen/next?after=0")
+        self.assertEqual((status, body, headers["X-Live"]), (200, self.JPEG, "1"))
+        self.assertIn("no-store", headers["Cache-Control"])
+        # 別のサイトのページや、名前をすり替えた接続からは見られない
+        self.assertEqual(self.ask("/screen/next?after=0", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.ask("/screen", headers={"Host": "evil.example:8013"})[0], 403)
+        for address in ("192.168.0.9", "10.0.0.2"):
+            self.assertFalse(screen.is_local_viewer(address, {"Host": "127.0.0.1:8013"}))
+        self.ask("/screen/stop", b"")
+        with mock.patch.object(screen.Screen.after, "__defaults__", (0.05,)):
+            status, headers, body = self.ask("/screen/next?after=0")
+        self.assertEqual((status, body, headers["X-Live"]), (204, b"", "0"))
+
+    def test_only_pictures_are_accepted(self):
+        self.assertEqual(self.ask("/screen/frame", b"<script>")[0], 502)
+
+    def test_waiting_viewer_gets_the_next_picture(self):
+        shown = screen.Screen()
+        shown.put(self.JPEG)
+        number = shown.after(0)[0]
+        threading.Timer(0.1, shown.put, [self.JPEG + b"2"]).start()
+        self.assertEqual(shown.after(number, 3)[1], self.JPEG + b"2")
 
 
 class Datagram(unittest.TestCase):
