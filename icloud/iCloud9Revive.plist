@@ -1,1 +1,1 @@
-{ Filter = { Executables = ( "akd" ); }; }
+{ Filter = { Executables = ( "akd", "accountsd", "Preferences" ); }; }

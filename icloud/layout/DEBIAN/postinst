@@ -1,4 +1,4 @@
 #!/bin/sh
 # ログイン係を再起動して、書き換えを読み込ませる。iOSがすぐに起動し直す
-killall akd Preferences 2>/dev/null
+killall akd accountsd Preferences 2>/dev/null
 exit 0
