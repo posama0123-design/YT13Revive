@@ -6,7 +6,7 @@
   "menu_height": 1080,
   "start_height": 360,
   "feed_card": "context",
-  "home_queries": ["音楽", "ゲーム実況", "ニュース", "料理", "アニメ", "動物"],
+  "home_queries": ["音楽", "ゲーム実況", "ニュース", "料理", "アニメ", "動物", "お笑い", "鉄道", "科学", "レトロゲーム"],
   "subscriptions": ["@HikakinTV"],
   "repo_url": "https://posama0123-design.github.io/YT13Revive/"
 }

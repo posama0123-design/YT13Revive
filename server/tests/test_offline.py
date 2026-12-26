@@ -11,6 +11,7 @@ import types
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -25,7 +26,7 @@ except ImportError:   # この中のテストでは動画の取り出しを使�
 import build_repo  # noqa: E402
 from ytrelay import config, pb, render, screen  # noqa: E402
 from ytrelay.app import Service, make_server, on_datagram  # noqa: E402
-from ytrelay.innertube import items_of, last_token  # noqa: E402
+from ytrelay.innertube import HomeFeed, MixedFeed, items_of, last_token  # noqa: E402
 from ytrelay.playback import Playback, is_media_host, mp4_ranges  # noqa: E402
 
 VIDEO = {"type": "video", "id": "dQw4w9WgXcQ", "title": "題名", "thumbs": [("https://i/x.jpg", 1, 1)],
@@ -259,6 +260,75 @@ class IPhoneScreen(unittest.TestCase):
         number = shown.after(0)[0]
         threading.Timer(0.1, shown.put, [self.JPEG + b"2"]).start()
         self.assertEqual(shown.after(number, 3)[1], self.JPEG + b"2")
+
+
+class FakeYouTube:
+    """検索語ごとに40本の動画を2ページで返す。"""
+
+    def __init__(self):
+        self.pool, self.asked, self.broken = ThreadPoolExecutor(4), [], ()
+
+    def search(self, query, params="", token=""):
+        if query in self.broken:
+            raise OSError("つながらない")
+        self.asked.append(query)
+        start = int(token or 0)
+        return [dict(VIDEO, id="%s-%d" % (query, i)) for i in range(start, start + 20)], "" if start else "20"
+
+    def watch(self, vid, playlist="", index=0):
+        return {}, [dict(VIDEO, id="%s-r%d" % (vid, i)) for i in range(20)] + [dict(VIDEO, id=vid)], None
+
+
+class Home(unittest.TestCase):
+    def setUp(self):
+        self.yt = FakeYouTube()
+        self.addCleanup(self.yt.pool.shutdown)
+        self.home = HomeFeed(self.yt, ["語%d" % i for i in range(12)])
+
+    def ids(self, key=""):
+        items, more = self.home.get(key)
+        return [v["id"] for v in items], more
+
+    def test_every_visit_is_new(self):
+        seen = []
+        for _ in range(8):
+            ids, more = self.ids()
+            self.assertEqual(len(ids), 20)
+            self.assertTrue(more)
+            seen += ids
+        self.assertEqual(len(set(seen)), len(seen))
+
+    def test_scrolling_continues_the_same_visit(self):
+        first, more = self.ids()
+        self.ids()   # 途中で別のホームが作られても混ざらない
+        second, _ = self.ids(more)
+        self.assertEqual(len(set(first + second)), 40)
+        topics = {i.split("-")[0] for i in first}
+        self.assertTrue({i.split("-")[0] for i in second} <= topics)
+        self.assertEqual(len(self.ids("999.20")[0]), 20)   # サーバーを再起動した後の続き
+
+    def test_related_to_what_was_watched(self):
+        self.home.saw("watched")
+        ids, _ = self.ids()
+        self.assertTrue(any(i.startswith("watched-r") for i in ids))
+        self.assertNotIn("watched", ids)
+
+    def test_few_topics_never_run_dry(self):
+        self.home = HomeFeed(self.yt, ["ひとつ", "ひとつ"])
+        for _ in range(6):
+            self.assertEqual(len(self.ids()[0]), 20)
+
+    def test_one_broken_topic_does_not_empty_the_page(self):
+        self.yt.broken = ("語1", "語2")
+        for _ in range(4):
+            self.assertEqual(len(self.ids()[0]), 20)
+
+    def test_trending_stays_the_same(self):
+        feed = MixedFeed(self.yt, ["a", "b"])
+        first, more = feed.get()
+        self.assertEqual(first, feed.get()[0])
+        self.assertEqual(more, "20")
+        self.assertFalse({v["id"] for v in first} & {v["id"] for v in feed.get(more)[0]})
 
 
 class Datagram(unittest.TestCase):

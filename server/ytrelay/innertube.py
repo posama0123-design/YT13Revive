@@ -1,5 +1,6 @@
 """YouTubeの現行Web API(JSON)を読み、アプリ用の素直な辞書に直す。"""
 import json
+import random
 import re
 import threading
 import time
@@ -343,27 +344,30 @@ class Innertube:
         return out, last_token(rest)
 
 
-class MixedFeed:
-    """複数の検索語の「今週の人気」を交互に混ぜた、続きを読めるフィード。"""
+class Mixer:
+    """複数の一覧を交互に混ぜた、続きを読める1本の一覧。
 
-    def __init__(self, yt, queries, ttl=1800):
-        self.yt, self.queries, self.ttl = yt, list(queries), ttl
-        self.lock, self.expires = threading.Lock(), 0
+    sources は (読む関数, 続きのトークン) の列。関数はトークンを受け取り (項目, 次のトークン) を返す。
+    arrange は、1つの一覧から読んだ動画を並べ直す関数。
+    """
 
-    def _extend(self):
-        jobs = [(s, self.yt.pool.submit(self.yt.search, s[0], WEEK_POPULAR, s[1]))
-                for s in self.sources]
+    def __init__(self, pool, sources, arrange=None):
+        self.pool, self.sources, self.arrange = pool, sources, arrange or (lambda videos: videos)
+        self.items, self.seen, self.lock = [], set(), threading.Lock()
+
+    def extend(self):
+        jobs = [(read, self.pool.submit(read, token)) for read, token in self.sources]
         pages, self.sources, error = [], [], None
-        for (query, _), job in jobs:
+        for read, job in jobs:
             try:
                 items, token = job.result()
             except Exception as e:
                 error = e
                 continue
-            pages.append([v for v in items if v["type"] == "video" and
-                          (v["seconds"] > 60 or v["live"])])
+            pages.append(self.arrange([v for v in items if v["type"] == "video" and
+                                       (v["seconds"] > 60 or v["live"])]))
             if token:
-                self.sources.append((query, token))
+                self.sources.append((read, token))
         if error and not pages:
             raise error
         for i in range(max(map(len, pages), default=0)):
@@ -372,15 +376,110 @@ class MixedFeed:
                     self.seen.add(page[i]["id"])
                     self.items.append(page[i])
 
-    def get(self, offset, count=20):
+    def page(self, offset, count=20):
+        """(項目, 続きの位置。無ければ0)"""
+        with self.lock:
+            for _ in range(3):
+                if len(self.items) > offset + count or not self.sources:
+                    break
+                self.extend()
+            more = len(self.items) > offset + count
+            return self.items[offset:offset + count], offset + count if more else 0
+
+
+def popular(yt, query):
+    """検索語の「今週の人気動画」を読む関数。"""
+    return lambda token: yt.search(query, WEEK_POPULAR, token)
+
+
+class MixedFeed:
+    """決まった検索語の「今週の人気」を混ぜたフィード。30分ごとに新しくする。"""
+
+    def __init__(self, yt, queries, ttl=1800):
+        self.yt, self.queries, self.ttl = yt, list(queries), ttl
+        self.lock, self.expires, self.mixer = threading.Lock(), 0, None
+
+    def get(self, key=""):
+        """key は続きの位置（最初は空）。(項目, 続きのkey) を返す。"""
         with self.lock:
             if time.time() > self.expires:
-                self.items, self.seen = [], set()
-                self.sources = [(q, "") for q in self.queries]
-                self._extend()
-                self.expires = time.time() + self.ttl
-            for _ in range(3):
-                if len(self.items) >= offset + count or not self.sources:
-                    break
-                self._extend()
-            return self.items[offset:offset + count], len(self.items) > offset + count
+                mixer = Mixer(self.yt.pool, [(popular(self.yt, q), "") for q in self.queries])
+                mixer.extend()
+                self.mixer, self.expires = mixer, time.time() + self.ttl
+            mixer = self.mixer
+        items, more = mixer.page(int(key or 0))
+        return items, str(more or "")
+
+
+class HomeFeed:
+    """開くたびに中身が変わるホーム。
+
+    検索語を毎回いくつか選び、最近見た動画の関連動画も混ぜる。前に出した動画は後回しにする。
+    見た動画と出した動画はメモリの中だけに置き、サーバーを止めると消える。
+    """
+
+    TOPICS, RELATED, KEPT = 6, 3, 5
+
+    def __init__(self, yt, queries):
+        self.yt, self.queries, self.lock = yt, list(dict.fromkeys(queries)), threading.Lock()
+        self.deck, self.shown, self.watched = [], {}, []
+        self.mixers, self.number = {}, 0
+
+    def saw(self, vid):
+        with self.lock:
+            self.watched = [v for v in self.watched if v != vid][-19:] + [vid]
+
+    def _topics(self, count):
+        """検索語を、一通り使い切るまで同じものを選ばずに引く。"""
+        chosen = []
+        while len(chosen) < min(count, len(self.queries)):
+            if not self.deck:
+                self.deck = random.sample(self.queries, len(self.queries))
+            query = self.deck.pop()
+            if query not in chosen:
+                chosen.append(query)
+        return chosen
+
+    def _related(self, vid):
+        return lambda token: (self.yt.watch(vid)[1], "")
+
+    def _arrange(self, videos):
+        with self.lock:
+            shown, watched = dict(self.shown), set(self.watched)
+        videos = [v for v in videos if v["id"] not in watched]
+        random.shuffle(videos)
+        fresh = [v for v in videos if v["id"] not in shown]
+        # まだ出していない動画が少ないときだけ、出してから時間がたったものを足す
+        return fresh if len(fresh) >= 5 else fresh + sorted(
+            (v for v in videos if v["id"] in shown), key=lambda v: shown[v["id"]])
+
+    def _new(self):
+        with self.lock:
+            recent = self.watched[-10:]
+            related = random.sample(recent, min(self.RELATED, len(recent)))
+            sources = [(popular(self.yt, q), "") for q in self._topics(self.TOPICS - len(related))]
+            sources += [(self._related(vid), "") for vid in related]
+            random.shuffle(sources)
+        mixer = Mixer(self.yt.pool, sources, self._arrange)
+        mixer.extend()
+        with self.lock:
+            self.number += 1
+            self.mixers[self.number] = mixer
+            self.mixers.pop(self.number - self.KEPT, None)
+            return self.number, mixer
+
+    def get(self, key=""):
+        """key は「何回目のホームか.続きの位置」。空か、もう残っていない回なら新しく作る。"""
+        number, _, offset = key.partition(".")
+        with self.lock:
+            mixer = self.mixers.get(int(number or 0))
+        if not mixer:
+            (number, mixer), offset = self._new(), 0
+        items, more = mixer.page(int(offset or 0))
+        with self.lock:
+            for v in items:
+                self.shown.pop(v["id"], None)
+                self.shown[v["id"]] = time.time()
+            while len(self.shown) > 1000:
+                self.shown.pop(next(iter(self.shown)))
+        return items, "%s.%d" % (number, more) if more else ""

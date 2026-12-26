@@ -74,7 +74,7 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 | `start_height` | `360` | 再生を始めるときの画質 |
 | `playback` | `"auto"` | 動画の渡し方。再生できないまま開き直すと次の方法に切り替わる。固定するなら `all` `split` `mp4` `hls` |
 | `feed_card` | `"context"` | ホームが空に見えるときは `"compact"` を試す |
-| `home_queries` | 音楽など6語 | ホームは、これらの語の「今週の人気動画」を混ぜて作る |
+| `home_queries` | 音楽など30語 | ホームは、これらの語から毎回いくつか選び、「今週の人気動画」と最近見た動画の関連動画を混ぜて作る。見た動画の記録はメモリの中だけで、サーバーを止めると消える |
 | `subscriptions` | なし | 登録チャンネル欄に出す `@ハンドル` かチャンネルID |
 | `repo_url` | このリポジトリのPages | Cydiaに中継する配布元のURL |
 | `dump` | `false` | 調査用に通信内容を `server/dump` に保存する |

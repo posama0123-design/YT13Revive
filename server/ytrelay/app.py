@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
 from . import net, pb, render, screen
 from .config import PROJECT_DIR, SERVER_DIR
-from .innertube import CHANNEL_ID, VIDEO_ID, Innertube, MixedFeed
+from .innertube import CHANNEL_ID, VIDEO_ID, HomeFeed, Innertube, MixedFeed
 from .playback import Playback, Unplayable, _quality, itag
 
 log = logging.getLogger("ytrelay")
@@ -47,7 +47,7 @@ class Service:
         self.yt = Innertube(cfg)
         self.play = Playback(cfg)
         self.screen = screen.Screen()
-        self.feeds = {"home": MixedFeed(self.yt, cfg["home_queries"]),
+        self.feeds = {"home": HomeFeed(self.yt, cfg["home_queries"]),
                       "trending": MixedFeed(self.yt, cfg["trending_queries"])}
         self.choice, self.offered, self.choice_lock = 0, None, threading.Lock()
 
@@ -89,7 +89,7 @@ class Service:
             name = FEED_NAMES.get(bid, "home")
             title = "急上昇" if name == "trending" else "ホーム"
             return render.browse(self.yt.visitor, [render.tab(
-                title, bid or "FEwhat_to_watch", self.feed_page(name, 0), True, bid)])
+                title, bid or "FEwhat_to_watch", self.feed_page(name), True, bid)])
         if bid == "FEsubscriptions":
             return self.subscriptions()
         if bid.startswith("VL"):
@@ -100,15 +100,15 @@ class Service:
         return render.browse(v, [render.tab("", bid, render.section_list(
             [render.section(render.message(text))]), True, bid)])
 
-    def feed_page(self, name, offset):
-        items, more = self.feeds[name].get(offset)
+    def feed_page(self, name, key=""):
+        items, more = self.feeds[name].get(key)
         return render.section_list(render.sections_of(items, self.cfg["feed_card"]),
-                                   self.token("feed", name, more and str(offset + len(items))))
+                                   self.token("feed", name, more))
 
     def browse_more(self, token):
         kind, arg, value = (token.split("|", 2) + ["", ""])[:3]
-        if kind == "feed" and arg in self.feeds and value.isdigit():
-            content = self.feed_page(arg, int(value))
+        if kind == "feed" and arg in self.feeds and re.match(r"^\d{1,9}(\.\d{1,9})?$", value):
+            content = self.feed_page(arg, value)
         elif kind == "uploads":
             _, items, more = self.yt.playlist("", value)
             content = render.section_list(render.sections_of(items, "compact"),
@@ -196,6 +196,7 @@ class Service:
             index = min(index if isinstance(index, int) else 0, len(videos) - 1)
             vid = videos[index]["id"]
         info, related, queue = self.yt.watch(vid, pid, index if isinstance(index, int) else 0)
+        self.feeds["home"].saw(vid)
         shown = info["comments_token"] if self.cfg["comments"] else ""
         return render.watch(self.yt.visitor, info, related, queue,
                             self.token("comments", "", shown))
