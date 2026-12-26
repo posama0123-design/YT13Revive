@@ -86,7 +86,7 @@ class Rendering(unittest.TestCase):
         page = pb.dec(render.player("v", {
             "id": VIDEO["id"], "title": "t", "seconds": 9, "channel": "c", "channel_id": "u",
             "description": "", "views": 1, "live": False, "thumbs": [], "hls": "http://h/m.m3u8",
-            "mp4": None, "captions": [], "split": [{
+            "menu": [], "captions": [], "split": [{
                 "itag": 134, "url": "https://h/v", "mime": "m", "bitrate": 5, "width": 640, "height": 360,
                 "init": (0, 9), "index": (10, 19), "modified": 7, "size": 100, "quality": "medium",
                 "fps": 30, "label": "360p"}]}))
@@ -106,6 +106,32 @@ class Formats(unittest.TestCase):
                             f("605", 360, "vp09"), f("270", 1080), f("136", 720, protocol="https")]}
         chosen = [x["format_id"] for x in Playback(dict(config.DEFAULTS)).video_formats(info)]
         self.assertEqual(chosen, ["230", "229", "231"])
+
+    def test_quality_menu(self):
+        def f(i, w, h, fps=30, codec="avc1.4D401E"):
+            return {"format_id": i, "width": w, "height": h, "vcodec": codec, "fps": fps,
+                    "protocol": "m3u8_native", "tbr": h, "acodec": "none"}
+        info = {"title": "t", "duration": 9, "formats": [
+            f("230", 640, 360), f("231", 854, 480), f("311", 1280, 720, 60), f("312", 1920, 1080, 60),
+            f("620", 2560, 1440, 60), f("616", 1920, 1080, 30, "vp09"),
+            {"format_id": "18", "width": 640, "height": 360, "vcodec": "avc1.42001E", "protocol": "https"}]}
+        service = Service(dict(config.DEFAULTS))
+        with mock.patch.object(service.play, "info", return_value=info), \
+                mock.patch.object(service.play, "split_formats", return_value=[]):
+            page = pb.dec(service.player(pb.dec(pb.enc((2, VIDEO["id"]))), "http://h"))
+            rows = [pb.dec(v) for v in pb.dec(pb.get(page, 4))[2]]
+            self.assertEqual([pb.text(r, 26) for r in rows], ["360p", "480p", "720p60", "1080p60"])
+            self.assertEqual([pb.get(r, 1) for r in rows], [18, 59, 22, 37])
+            self.assertEqual(pb.text(rows[0], 2), "http://h/play/%s/18.mp4" % VIDEO["id"])
+            self.assertEqual(pb.text(rows[3], 2), "http://h/hls/%s/only-312.m3u8" % VIDEO["id"])
+            one = service.play.master(VIDEO["id"], "312")
+            self.assertIn("312.m3u8", one)
+            self.assertNotIn("311.m3u8", one)
+            self.assertNotIn("312.m3u8", service.play.master(VIDEO["id"]))   # 自動の切り替えには混ぜない
+            service.cfg["menu_height"] = 0
+            service.offered = None
+            page = pb.dec(service.player(pb.dec(pb.enc((2, VIDEO["id"]))), "http://h"))
+            self.assertEqual(len(pb.dec(pb.get(page, 4))[2]), 1)
 
     def test_original_audio_is_preferred(self):
         audio = [{"format_id": i, "vcodec": "none", "protocol": "m3u8_native", "language_preference": p}

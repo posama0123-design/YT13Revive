@@ -304,14 +304,12 @@ def _split_format(f):
 
 
 def player(visitor, p):
-    """p: id,title,seconds,channel,channel_id,description,views,live,thumbs,hls,mp4,split,captions"""
-    formats = None
-    if p["mp4"]:
-        m = p["mp4"]
-        formats = enc((1, 18), (2, m["url"]), (5, 'video/mp4; codecs="avc1.42001E, mp4a.40.2"'),
-                      (6, m["bitrate"]), (7, m["width"]), (8, m["height"]), (16, "medium"),
-                      (26, "360p"), (31, 360))
-    streaming = enc((1, 14400), (2, formats), *[(3, _split_format(f)) for f in p["split"]],
+    """p: id,title,seconds,channel,channel_id,description,views,live,thumbs,hls,menu,split,captions"""
+    # 映像と音声が一緒の形式。2つ以上あると、アプリの画質の一覧に並ぶ
+    formats = [(2, enc((1, m["itag"]), (2, m["url"]), (5, m["mime"]), (6, m["bitrate"]), (7, m["width"]),
+                       (8, m["height"]), (16, m["quality"]), (25, m["fps"]), (26, m["label"]),
+                       (31, m["bitrate"]))) for m in p["menu"]]
+    streaming = enc((1, 14400), *formats, *[(3, _split_format(f)) for f in p["split"]],
                     (5, p["hls"] or None))
     captions = None
     if p["captions"]:

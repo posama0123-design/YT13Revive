@@ -121,6 +121,20 @@ class Playback:
             order.insert(0, start)
         return [best[q] for q in order]
 
+    def menu_formats(self, info):
+        """アプリの画質の一覧に出すH.264のHLS。低い順。
+
+        _fitsと違い、4sには重いものも含める。選ぶかどうかは見る人が決める。
+        """
+        best = {}
+        for f in info.get("formats") or []:
+            q = _quality(f)
+            if str(f.get("protocol", "")).startswith("m3u8") and str(f.get("vcodec")).startswith("avc1") \
+                    and 0 < q <= self.cfg["menu_height"] \
+                    and (q not in best or (f.get("tbr") or 0) > (best[q].get("tbr") or 0)):
+                best[q] = f
+        return [best[q] for q in sorted(best)]
+
     def _fits(self, f):
         q = _quality(f)
         if not str(f.get("vcodec")).startswith("avc1") or not 0 < q <= self.cfg["max_height"]:
@@ -175,9 +189,11 @@ class Playback:
 
     # ------------------------------------------------------------ HLS
 
-    def master(self, vid):
+    def master(self, vid, only=None):
+        """only: 画質の一覧から選ばれた形式。その1つだけを載せ、ほかの画質に切り替わらないようにする。"""
         info = self.info(vid)
-        videos = self.video_formats(info)
+        videos = [f for f in self.menu_formats(info) if f["format_id"] == only] if only \
+            else self.video_formats(info)
         if not videos:
             raise Unplayable("この動画には再生できるHLSがありません")
         lines, audio = ["#EXTM3U"], None
@@ -188,7 +204,8 @@ class Playback:
                              'AUTOSELECT=YES,URI="%s.m3u8"' % audio["format_id"])
         for f in videos:
             attrs = "BANDWIDTH=%d" % (int((f.get("tbr") or 500) * 1000) + (140000 if audio else 0))
-            attrs += ',CODECS="%s,mp4a.40.2"' % f["vcodec"]
+            if not only:   # 書くと、4sは「対応していない」と判断して試しもしないことがある
+                attrs += ',CODECS="%s,mp4a.40.2"' % f["vcodec"]
             if f.get("width") and f.get("height"):
                 attrs += ",RESOLUTION=%dx%d" % (f["width"], f["height"])
             if audio:

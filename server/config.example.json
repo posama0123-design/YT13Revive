@@ -3,6 +3,7 @@
   "gl": "JP",
   "playback": "auto",
   "max_height": 720,
+  "menu_height": 1080,
   "start_height": 360,
   "feed_card": "context",
   "home_queries": ["音楽", "ゲーム実況", "ニュース", "料理", "アニメ", "動物"],

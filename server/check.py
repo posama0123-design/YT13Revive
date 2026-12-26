@@ -191,6 +191,27 @@ def split(vid):
     return run
 
 
+def menu(vid):
+    """画質の一覧に出るものが、すべて本当に取り出せるか。"""
+    def run():
+        page = api("player", (2, vid))
+        rows = [pb.dec(v) for v in pb.dec(pb.get(page, 4)).get(2, [])]
+        names = [pb.text(r, 26) for r in rows]
+        assert len(rows) >= 4 and len({pb.get(r, 1) for r in rows}) == len(rows), "一覧が少ないか重複: %s" % names
+        for row, name in zip(rows, names):
+            url = pb.text(row, 2)
+            if "/play/" in url:
+                continue
+            text = http(url)[2].decode()
+            found = [l for l in text.splitlines() if l and not l.startswith("#")]
+            assert len(found) == 1 and "TYPE=AUDIO" in text, "%s の構成が不正\n%s" % (name, text)
+            media = http(url.rsplit("/", 1)[0] + "/" + found[0])[2].decode()
+            seg = next(l for l in media.splitlines() if l and not l.startswith("#"))
+            assert http(seg, limit=1)[2] == b"\x47", "%s の映像が不正" % name
+        return " ".join(names)
+    return run
+
+
 def captions():
     page = api("player", (2, VIDEO))
     tracks = everything(whole(page), 51621377)
@@ -228,7 +249,8 @@ def others():
 CHECKS = [("ホーム", home), ("急上昇", trending), ("検索", search), ("チャンネル", channel),
           ("再生リスト", playlist), ("再生ページ", watch), ("連続再生", queue),
           ("動画(3分)", play(VIDEO)), ("動画(2時間)", play("7YWHzylOdxI")), ("MP4", mp4),
-          ("分離(3分)", split(VIDEO)), ("分離(2時間)", split("7YWHzylOdxI")), ("字幕", captions), ("下部タブ", guide), ("リンク", resolve), ("その他", others)]
+          ("分離(3分)", split(VIDEO)), ("分離(2時間)", split("7YWHzylOdxI")), ("画質(60fps)", menu("aqz-KE-bpKQ")),
+          ("字幕", captions), ("下部タブ", guide), ("リンク", resolve), ("その他", others)]
 
 
 def main():

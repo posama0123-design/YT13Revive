@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from . import net, pb, render
 from .config import PROJECT_DIR, SERVER_DIR
 from .innertube import CHANNEL_ID, VIDEO_ID, Innertube, MixedFeed
-from .playback import Playback, Unplayable, itag
+from .playback import Playback, Unplayable, _quality, itag
 
 log = logging.getLogger("ytrelay")
 PROTOBUF = "application/x-protobuf"
@@ -34,6 +34,8 @@ MAX_BODY = 4 * 1024 * 1024
 FILE_HOST = "r1---yt13revive.googlevideo.com"
 VARIANTS = ("all", "split", "mp4", "hls")
 QUALITY = {144: "tiny", 240: "small", 360: "medium", 480: "large", 720: "hd720", 1080: "hd1080"}
+# アプリの画質の一覧に出すときの番号。昔のYouTubeが、映像と音声が一緒のファイルに使っていたもの
+MENU_ITAG = {144: 17, 240: 36, 360: 18, 480: 59, 720: 22, 1080: 37}
 FEED_NAMES = {"FEwhat_to_watch": "home", "FEtrending": "trending"}
 
 
@@ -218,11 +220,19 @@ class Service:
             mp4 = {"url": "%s/play/%s/18.mp4" % (base, vid), "width": small.get("width") or 640,
                    "height": small.get("height") or 360,
                    "bitrate": int((small.get("tbr") or 500) * 1000)}
+        # 360pを先頭にする。渡し方を変えて試している間は、余計なものを混ぜない
+        menu = [{"itag": 18, "mime": 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', "fps": None,
+                 "quality": "medium", "label": "360p", **mp4}] if mp4 else []
+        if mode == "all" and not live:
+            menu += [self.menu_entry(vid, f, base) for f in self.play.menu_formats(info)
+                     if not (mp4 and _quality(f) == 360)]
         hls = ""
         if has_hls and (mode in ("all", "hls") or not (mp4 or split)):
             hls = "%s/hls/%s/master.m3u8" % (base, vid)
         log.info("%s に渡す形式: %s 分離%d MP4%d HLS%d", vid, mode, len(split), bool(mp4), bool(hls))
-        if not hls and not mp4 and not split:
+        if len(menu) > 1:
+            log.info("画質の一覧: %s", " ".join(m["label"] for m in menu))
+        if not hls and not menu and not split:
             return render.player_error(self.yt.visitor, "この動画には4sで再生できる形式がありません")
         captions = []
         for lang, kind, tracks in self.play.captions(info) if self.cfg["captions"] else ():
@@ -235,9 +245,19 @@ class Service:
             "channel": info.get("channel") or info.get("uploader") or "",
             "channel_id": info.get("channel_id") or "",
             "description": info.get("description") or "", "views": info.get("view_count") or 0,
-            "live": live, "hls": hls, "mp4": mp4, "split": split,
+            "live": live, "hls": hls, "menu": menu, "split": split,
             "captions": captions,
             "thumbs": [("https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid, 480, 360)]})
+
+    @staticmethod
+    def menu_entry(vid, f, base):
+        """画質の一覧の1行。中身は、その画質だけを載せたHLS。"""
+        height, fps = _quality(f), int(round(f.get("fps") or 30))
+        near = next((h for h in sorted(QUALITY, reverse=True) if height >= h), 144)
+        return {"itag": MENU_ITAG[near], "url": "%s/hls/%s/only-%s.m3u8" % (base, vid, f["format_id"]),
+                "mime": 'video/mp4; codecs="%s, mp4a.40.2"' % f["vcodec"],
+                "width": f["width"], "height": f["height"], "bitrate": int((f.get("tbr") or 500) * 1000),
+                "fps": fps, "quality": QUALITY[near], "label": "%dp%s" % (height, fps if fps > 31 else "")}
 
     @staticmethod
     def split_entry(vid, f):
@@ -394,8 +414,13 @@ class Handler(BaseHTTPRequestHandler):
         m = re.match(r"^/hls/([\w-]{11})/([\w.-]+)\.m3u8$", path)
         if m:
             vid, name = m.groups()
+            if name.startswith("only-"):
+                chosen = next((f for f in play.menu_formats(play.info(vid)) if f["format_id"] == name[5:]), None)
+                if chosen:
+                    log.info("画質が選ばれました: %dp %dfps", _quality(chosen), round(chosen.get("fps") or 30))
             self.service.media_requested("HLS")
-            text = play.master(vid) if name == "master" else play.media(vid, name)
+            text = play.master(vid) if name == "master" else play.master(vid, name[5:]) \
+                if name.startswith("only-") else play.media(vid, name)
             return self.send(text, ctype=HLS, headers={"Cache-Control": "no-cache"})
         m = re.match(r"^/seg/([\w-]{11})/([\w.-]+)/(\d+)\.(ts|aac)$", path)
         if m:
