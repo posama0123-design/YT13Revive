@@ -1,0 +1,11 @@
+Package: com.yt13revive.icloud
+Name: iCloud 9 Revive
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Lets the iPhone 4s on iOS 9 reach Apple's sign-in server again (beta).
+ Apple's server refuses sign-in requests that name the iPhone 4s. This names an iPhone 5 instead.
+ Try it with an Apple ID other than your main one first.
+Maintainer: YT13 Revive contributors
+Author: YT13 Revive contributors
+Section: Tweaks
+Depends: mobilesubstrate, firmware (>= 9.0), firmware (<< 10.0)

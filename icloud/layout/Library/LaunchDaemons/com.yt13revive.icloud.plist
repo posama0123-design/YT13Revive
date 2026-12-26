@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 再起動後、脱獄より先に動き出したログイン係を1回だけ起動し直す -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.yt13revive.icloud</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/killall</string>
+		<string>akd</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>LaunchOnlyOnce</key>
+	<true/>
+</dict>
+</plist>

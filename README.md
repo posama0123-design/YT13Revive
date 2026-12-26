@@ -17,6 +17,7 @@ YouTube 13.42.6 + Tweak  --HTTP-->  現在のAPIの応答を         --HTTPS--> 
 - **`server/`**: PCで動かす中継サーバー（Python）。動画は変換せずに流すので、PCの負荷はわずかです。
 - **`discord/`**: Discord用のTweak（試験版）。PCは使いません。
 - **`twitter/`**: Twitter用のTweak（試験版）。PCは使いません。
+- **`icloud/`**: iPhone 4sのiCloudログイン用のTweak（試験版）。PCは使いません。
 - **`phone/`**: PCのブラウザとiPhone 4sで通話する「[NetPhone](phone/README.md)」（試験版）。
 - **`screenrec/`**: iOS 9の画面を動画に録る「Screen Rec 9」（試験版）。
 - **`midnight/`**: PCとiPhone 4sで遊ぶ2人協力ホラー「[真夜中オペレーター](midnight/README.md)」（試験版）。
@@ -101,6 +102,20 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 > [!CAUTION]
 > 改造したアプリの使用で、アカウントが制限または凍結される可能性があります。なくなっても困らないアカウントで試してください。
 
+## iCloud 9 Revive（試験版）
+
+iPhone 4s（iOS 9）でiCloudにサインインすると、Apple IDサーバへの接続時にエラーが発生したと出る問題を直すためのTweak（`icloud/`）です。**実機でのサインインは未確認です。**
+
+- **原因**: Appleのパスワード確認の窓口（`gsa.apple.com`）が、機種名が「iPhone 4s」の通信を503で断ります。同じ通信でも、機種名が「iPhone 5」なら受け付けます。2026年12月に、Apple IDを使わない問い合わせで確かめました。`node icloud/check.js` で今の状態を調べられます。
+- **直し方**: iOSのログイン係（`akd`）が名乗る機種名だけを、iPhone 5に変えます。iPhone 4s以外では何もしません。
+- パスワードと確認コードは、今までどおりiPhoneからAppleへ直接HTTPSで送られます。Tweakは記録も転送もしません。
+- 2ファクタ認証では、他の端末に出た6桁のコードを、パスワードのすぐ後ろに続けて入力します。
+- 「設定」を3本指で長押しすると、Appleから返った番号とその意味が見られます。
+- サインインできても、写真やバックアップなど、すべての機能が使えるとは限りません。
+
+> [!CAUTION]
+> Appleが認めた方法ではなく、Appleに実際と違う機種名を伝えます。何度も失敗するとApple IDがロックされることがあります。まず、メインではないApple IDで試してください。
+
 ## Screen Rec 9（試験版）
 
 iPhoneの画面を動画に録るアプリです。PCは使いません。**実機での動作は未確認です。**
@@ -139,6 +154,7 @@ iPhoneの画面を動画に録るアプリです。PCは使いません。**実�
 - [ErikaXGH/YoutubeLocalProxy-Improved](https://github.com/ErikaXGH/YoutubeLocalProxy-Improved)（MIT）: 旧アプリのprotobufの定義と、画面ごとの挙動の記録
 - [PoomSmart/YouTubeLegacy](https://github.com/PoomSmart/YouTubeLegacy)（MIT）: iOS版の内部構造と再生の差し替え方
 - [TwitterLegacyPatcher](https://github.com/pawchive/twitterlegacypatcher): 古いTwitterが動かない原因の情報（コードは使っていません）
+- [PlayDay-iOS/AppleIDFix](https://github.com/PlayDay-iOS/AppleIDFix)（MIT）: iOS 10.3.4の似た問題の調査と、ログイン係への組み込み方
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): 動画URLの取り出し
 
 YouTubeおよびGoogleとは関係のない非公式のプロジェクトです。YouTubeの利用規約は各自で確認してください。ライセンスは [MIT](LICENSE) です。
