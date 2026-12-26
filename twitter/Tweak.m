@@ -10,7 +10,7 @@
 // 記録には、パスワード、トークン、本文、ヘッダーを含めない。
 
 #define DR_NAME "Twitter"
-#define DR_VERSION "0.2.0"
+#define DR_VERSION "0.2.1"
 #import "../common/RemoteLog.h"
 #import <Security/Security.h>
 #import <dlfcn.h>
@@ -41,14 +41,69 @@ static OSStatus TWCreate(CFTypeRef certificates, CFTypeRef policies, SecTrustRef
     return status;
 }
 
-/// 証明書の検査を始める関数を差し替える。CydiaSubstrateは脱獄環境のものを実行時に読み込む
-static BOOL TWAddRoots(void) {
+#pragma mark - 保存された名乗り
+
+static volatile BOOL TWNeedsIdentity = YES;   // 許可画面を調べるための情報がまだ取れていない
+
+/// アプリ共通の通行証（人のログイン情報ではない）が入っているか。必ずAの並びで始まる
+static BOOL TWHasAppToken(id value) {
+    if ([value isKindOfClass:[NSData class]]) {
+        static NSData *mark;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ mark = [@"AAAAAAAAAAAAAAAAAAAA" dataUsingEncoding:NSASCIIStringEncoding]; });
+        return [value rangeOfData:mark options:0 range:NSMakeRange(0, [value length])].location != NSNotFound;
+    }
+    if ([value isKindOfClass:[NSDictionary class]])
+        return TWHasAppToken(value[(__bridge id)kSecValueData]);
+    if ([value isKindOfClass:[NSArray class]])
+        for (id item in value)
+            if (TWHasAppToken(item))
+                return YES;
+    return NO;
+}
+
+/// 前に受け取った通行証は、アプリを消してもキーチェーンに残る。それがあるとアプリは名乗り直さない。
+/// 起動した直後だけ「まだない」と答えて、もう一度名乗らせる。キーチェーンの中身は消さない。
+static OSStatus (*TWOriginalRead)(CFDictionaryRef, CFTypeRef *);
+static OSStatus TWRead(CFDictionaryRef query, CFTypeRef *result) {
+    OSStatus status = TWOriginalRead(query, result);
+    if (status != errSecSuccess || !TWNeedsIdentity || !result || !*result)
+        return status;
+    @autoreleasepool {
+        if (!TWHasAppToken((__bridge id)*result))
+            return status;
+    }
+    CFRelease(*result);
+    *result = NULL;
+    DRLog(@"保存された通行証を使わず、アプリに名乗り直させます");
+    return errSecItemNotFound;
+}
+
+/// 関数を差し替える。CydiaSubstrateは脱獄環境のものを実行時に読み込む
+static BOOL TWAddHooks(void) {
     void *substrate = dlopen("/usr/lib/libsubstrate.dylib", RTLD_NOW);
     void (*hook)(void *, void *, void **) = substrate ? dlsym(substrate, "MSHookFunction") : NULL;
     if (!hook)
         return NO;
     hook((void *)SecTrustCreateWithCertificates, (void *)TWCreate, (void **)&TWOriginalCreate);
+    hook((void *)SecItemCopyMatching, (void *)TWRead, (void **)&TWOriginalRead);
     return TWOriginalCreate != NULL;
+}
+
+/// 名乗りの情報を持っていそうなクラスの名前だけを記録する。中身は読まない
+static void TWReportOwners(void) {
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    NSMutableArray *names = [NSMutableArray array];
+    SEL words[] = { NSSelectorFromString(@"consumerSecret"), NSSelectorFromString(@"consumerKey") };
+    for (unsigned int i = 0; i < count && names.count < 12; i++)
+        for (int j = 0; j < 2; j++)
+            if (class_getInstanceMethod(classes[i], words[j]) || class_getClassMethod(classes[i], words[j])) {
+                [names addObject:@(class_getName(classes[i]))];
+                break;
+            }
+    free(classes);
+    DRLog(@"名乗りの持ち主の候補: %@", names.count ? [names componentsJoinedByString:@" "] : @"なし");
 }
 
 /// iOSの通常の検査（発行元、期限、ホスト名）に通るか
@@ -136,13 +191,28 @@ static void TWLearn(NSURLSessionTask *task) {
         if (TWReady)
             return;
         TWReady = YES;
+        TWNeedsIdentity = NO;
         DRLog(@"許可画面を調べる準備ができました");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ TWAsk(10); });
     });
 }
 
+/// 廃止された方法で何度も試して、アカウントに制限がかかるのを防ぐ
+static void TWExplainLogin(void) {
+    static BOOL told;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (told)
+            return;
+        told = TWTop() != nil;
+        DRAlert(@"この方法ではログインできません",
+                @"Xが、このアプリのログイン方法を廃止しました。パスワードが正しくても通らないので、続けて試さないでください。", nil);
+    });
+}
+
 static void TWFinished(NSURLSessionTask *task, NSError *error, NSData *body) {
     TWLearn(task);
+    if (!error && TWStatus(task) == 404 && [task.originalRequest.URL.path hasSuffix:@"/xauth_password.json"])
+        TWExplainLogin();
     NSURL *url = task.originalRequest.URL;
     NSInteger status = TWStatus(task);
     NSString *what = [NSString stringWithFormat:@"%@ %@%@", task.originalRequest.HTTPMethod, url.host, url.path];
@@ -237,7 +307,7 @@ static void TWFixPictureURL(NSString *name) {
 
 __attribute__((constructor)) static void TWStart(void) {
     @autoreleasepool {
-        BOOL ready = TWAddRoots();
+        BOOL ready = TWAddHooks();
         IMP unused = NULL;
         DRReplace(NSClassFromString(@"TNUTLSTrustEvaluator"), @"_isPinnedCertificateChain:", (IMP)TWIsPinned, &unused);
         DRReplace(object_getClass([NSURLSession class]), @"sessionWithConfiguration:delegate:delegateQueue:",
@@ -250,10 +320,10 @@ __attribute__((constructor)) static void TWStart(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             if (TWReady)
                 return;
-            // アプリは最初の起動でしか名乗らないことがある
+            TWNeedsIdentity = NO;
             DRLog(@"許可画面を調べる準備ができていません（アプリが名乗る通信をしていない）");
-            DRAlert(@"Twitter 9 Revive テスト",
-                    @"まだ調べられません。Twitterアプリを一度消して、App Storeから入れ直してから開いてください。", nil);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ @autoreleasepool { TWReportOwners(); } });
+            DRAlert(@"Twitter 9 Revive テスト", @"今回は調べられませんでした。原因をPCに送りました。入れ直す必要はありません。", nil);
         });
         DRBegin();
     }
