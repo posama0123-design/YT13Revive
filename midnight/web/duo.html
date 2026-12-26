@@ -207,7 +207,7 @@ net = Midnight("duo", {
       if (["fuse", "rescued", "selfup", "kit", "tab", "amulet"].includes(kind)) tone(520, 1040, .3, .2, "triangle"); if (kind === "battery" && mine) tone(700, 900, .15, .15, "square");
       if (kind === "power") { tone(110, 220, .9, .3, "sawtooth"); if (m.f.every(f => f[2] === 2)) say("電気が戻った。2人で出口へ！", 4000); }
       if (kind === "down") { hurt = mine ? 1 : .35; noiseBurst(.7, 900, .8); tone(300, 60, .9, .4, "sawtooth"); }
-      if (kind === "charm") { hurt = 1; tone(880, 440, 1.6, .25, "triangle"); say("お守りが砕けて、生き返った！ 幽霊は巣に戻った", 4000); }
+      if (kind === "charm") { hurt = 1; tone(880, 440, 1.6, .25, "triangle"); say("お守りが砕けて、生き返った！ 幽霊は遠くへ消えた", 4000); }
       if (kind === "gate") noiseBurst(.3, 420, .5); if (kind === "crumble") { noiseBurst(.6, 700, 1.1); tone(160, 40, .9, .25, "sawtooth"); say("石像が砕けて消えた"); } if (kind === "door") { noiseBurst(.55, 260, .45); tone(90, 50, .35, .3, "square"); } if (kind === "call" && !mine) { tone(620, 820, .18, .2); setTimeout(() => tone(620, 820, .18, .2), 230); }
     }
   },

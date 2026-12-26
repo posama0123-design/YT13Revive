@@ -18,6 +18,7 @@ RESCUE = 2.5           # 助け起こすのにかかる秒数
 ALONE = 4.0            # 装置で、自分で起き上がるのにかかる秒数
 STATUE = 2.5           # 石像の速さ。歩くより速く、走るより遅い
 CRUMBLE = 6.0          # 石像を照らし続けて、砕けるまでの秒数
+AWAY = 10              # 幽霊を飛ばす先の、2人からの最低の歩数
 BLEED = 60.0           # 倒れてから、助けが間に合う秒数
 CHARMS, MOST = 1, 2    # 最初に持っているお守りと、持てる数（2人の合計）
 REACH = 1.4            # レバーに手が届く距離
@@ -336,7 +337,7 @@ class Duo(Game):
                 p.down_at, p.rescue, p.helping = None, 0.0, False
                 p.battery, p.moved_at = max(p.battery, 40.0), self.time
         for ghost in self.ghosts:
-            ghost.reset()
+            self._banish(ghost)
         self.events.append(["charm", ""])
 
     def _drop(self, p):
@@ -349,7 +350,21 @@ class Duo(Game):
         p.down_at, p.rescue, p.running, p.helping, p.cam = self.time, 0.0, False, False, -1
         self._drop(p)
         self.events.append(["down", side])
-        ghost.reset()                  # 助けに行けるよう、捕まえた幽霊はいったん巣に戻る
+        self._banish(ghost)            # 助けに行けるよう、捕まえた幽霊は遠くへ飛ばす
+
+    def _banish(self, g):
+        """幽霊を、2人のどちらからも遠い部屋へ飛ばす。配電盤と出口の近くも避ける"""
+        near = [self.distances(p.cell) for p in self.players.values()]
+        calm = [self.distances(c) for c in (self.box, self.exit)]
+        closed = [h[0] for h in self.hides] + [v[1] for v in self.gates]
+        spots = [(c, min(d.get(c, 99) for d in near), min(d.get(c, 99) for d in calm))
+                 for y in range(1, self.size, 2) for x in range(1, self.size, 2) for c in ((x, y),) if c not in closed]
+        far = [s for s in spots if s[1] >= AWAY and s[2] >= 4] or [s for s in spots if s[1] >= AWAY]
+        if not far:
+            most = max(s[1] for s in spots)
+            far = [s for s in spots if s[1] == most]
+        g.home = self.rng.choice(far)[0]
+        g.reset()
 
     # ------------------------------------------------------------ 幽霊
 
@@ -373,7 +388,7 @@ class Duo(Game):
                 g.mode = "still"       # 照らし続けると砕けて、巣に戻る。一本道をふさがれても先へ進める
                 g.gaze += dt
                 if g.gaze > CRUMBLE:
-                    g.reset()
+                    self._banish(g)
                     self.events.append(["crumble", ""])
                 return
             g.gaze = 0.0

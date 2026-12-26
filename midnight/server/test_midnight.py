@@ -362,6 +362,21 @@ class DuoRules(unittest.TestCase):
         game._fall("a", Ghost((1, 1)))
         self.assertEqual(a.cam, -1)
 
+    def test_ghosts_always_go_far_away(self):
+        """砕けた石像も、捕まえた幽霊も、2人のそばや隠れ部屋には出てこない"""
+        for seed in range(60):
+            game = Duo(seed % 3 + 1, random.Random(seed))
+            halls = [c for c in game.distances(game.start) if c[0] % 2 and c[1] % 2]
+            for p in game.players.values():
+                self.put(p, game.rng.choice(halls))
+            for ghost in game.ghosts:
+                self.put(ghost, game.players["a"].cell)
+                ghost.home = ghost.cell                   # 巣のすぐそばで砕いた場合
+                game._banish(ghost)
+                steps = min(game.distances(p.cell).get(ghost.cell, 99) for p in game.players.values())
+                self.assertGreater(steps, 8, seed)        # 石像が気づくのは8歩まで
+                self.assertNotIn(ghost.cell, [h[0] for h in game.hides] + [g[1] for g in game.gates])
+
     def test_statue_moves_only_when_unwatched(self):
         game = calm(1, 5)
         far = game.distances(game.start)
@@ -377,10 +392,11 @@ class DuoRules(unittest.TestCase):
             for _ in range(30):
                 game.step(1 / 15)
             self.assertEqual(statue.cell, spot)
-            statue.home = game.exit                       # 照らし続けると、砕けて巣に戻る
+                                                          # 照らし続けると、巣で砕いても遠くへ飛ぶ
             for _ in range(70):
                 game.step(1 / 15)
             self.assertIn(["crumble", ""], game.events)
+            self.assertGreater(far[statue.home], 8)
             self.assertTrue(all(p.up for p in game.players.values()))
             statue.home = spot
             statue.reset()

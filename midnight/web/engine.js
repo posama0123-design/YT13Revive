@@ -3,7 +3,7 @@
 "use strict";
 const Duo = (() => {
   const RUN = 3.2, RADIUS = .2, NIGHTS = 3, AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  const DRAIN = .45, CELL = 45, RESCUE = 2.5, ALONE = 4, STATUE = 2.5, CRUMBLE = 6, BLEED = 60, CHALKS = 14, FAR = 99;
+  const DRAIN = .45, CELL = 45, RESCUE = 2.5, ALONE = 4, STATUE = 2.5, CRUMBLE = 6, BLEED = 60, AWAY = 10, CHALKS = 14, FAR = 99;
   const CHARMS = 1, MOST = 2, REACH = 1.4;
   const HAUNT = { 1: ["wander", "statue"], 2: ["wander", "statue", "listener"], 3: ["wander", "wander", "statue", "listener"] };
   const TURN = 2 * Math.PI, same = (a, b) => a[0] === b[0] && a[1] === b[1], number = v => typeof v === "number" && isFinite(v);
@@ -226,12 +226,23 @@ const Duo = (() => {
         p.safeUntil = this.time + 8;
         if (p.downAt !== null) { p.downAt = null; p.rescue = 0; p.helping = false; p.battery = Math.max(p.battery, 40); p.movedAt = this.time; }
       }
-      this.ghosts.forEach(g => g.reset()); this.events.push(["charm", ""]);
+      this.ghosts.forEach(g => this.banish(g)); this.events.push(["charm", ""]);
     }
     dropFuse(p) { if (p.carry !== null) { this.fuses[p.carry] = cellOf(p); this.fuseState[p.carry] = 0; p.carry = null; } }
     fall(side, ghost) {
       const p = this.players[side]; p.downAt = this.time; p.rescue = 0; p.running = p.helping = false; p.cam = -1;
-      this.dropFuse(p); this.events.push(["down", side]); ghost.reset();
+      this.dropFuse(p); this.events.push(["down", side]); this.banish(ghost);
+    }
+    /** 幽霊を、2人のどちらからも遠い部屋へ飛ばす。配電盤と出口の近くも避ける */
+    banish(g) {
+      const near = Object.values(this.players).map(p => this.distances(cellOf(p))), calm = [this.box, this.exit].map(c => this.distances(c)), spots = [];
+      for (let y = 1; y < this.size; y += 2) for (let x = 1; x < this.size; x += 2) {
+        const c = [x, y]; if (this.hides.some(h => same(h[0], c)) || this.gates.some(v => same(v[1], c))) continue;
+        spots.push([c, Math.min(...near.map(D => this.at(D, c))), Math.min(...calm.map(D => this.at(D, c)))]);
+      }
+      let far = spots.filter(s => s[1] >= AWAY && s[2] >= 4); if (!far.length) far = spots.filter(s => s[1] >= AWAY);
+      if (!far.length) { const most = Math.max(...spots.map(s => s[1])); far = spots.filter(s => s[1] === most); }
+      g.home = this.pick(far)[0]; g.reset();
     }
 
     // ---- 幽霊
@@ -246,7 +257,7 @@ const Duo = (() => {
       let goal = null, speed = (.9 + .12 * this.night) * anger;
       if (g.kind === "statue") {
         if (this.watched(g)) {       // 照らし続けると砕けて、巣に戻る。一本道をふさがれても先へ進める
-          g.mode = "still"; g.gaze += dt; if (g.gaze > CRUMBLE) { g.reset(); this.events.push(["crumble", ""]); }
+          g.mode = "still"; g.gaze += dt; if (g.gaze > CRUMBLE) { this.banish(g); this.events.push(["crumble", ""]); }
           return;
         }
         g.gaze = 0;
