@@ -90,9 +90,18 @@ jobs:
         with:
           path: repo/public
 
+  # YT13 Reviveの通信部分を、iPhoneと同じSecureTransportで確かめる
+  network:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          clang -fobjc-arc -Wall -Werror -Wno-deprecated-declarations tweak/test/test_net.m -framework Foundation -framework Security -o /tmp/test_net
+          python3 tweak/test/serve.py /tmp/test_net
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, network]
     runs-on: ubuntu-latest
     permissions:
       pages: write

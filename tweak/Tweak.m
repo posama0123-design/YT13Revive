@@ -1,4 +1,5 @@
-// YT13 Revive: YouTube 13.42.6 (iOS 9) の通信を、同じLANにあるPCの中継サーバーへ向ける。
+// YT13 Revive: YouTube 13.42.6 (iOS 9) の通信を、PCの中継サーバーへ向ける。
+// PCは同じLANの中から探す。https:// のURLを入れれば、トンネル越しに外からも使える。
 //
 // アプリが作るすべてのNSURLSessionに自前のNSURLProtocolを差し込み、YouTubeのサーバー宛ての要求を
 //   https://ホスト/パス  ->  http://PC:8013/relay/ホスト/パス
@@ -8,186 +9,57 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <arpa/inet.h>
-#import <errno.h>
-#import <fcntl.h>
 #import <ifaddrs.h>
 #import <net/if.h>
-#import <netdb.h>
-#import <netinet/in.h>
 #import <objc/runtime.h>
-#import <poll.h>
-#import <sys/socket.h>
-#import <unistd.h>
+#import "Net.h"
 
-#define YR_PORT 8013
-#define YR_VERSION "1.0.1"
+#define YR_VERSION "1.1.0"
 static NSString *const YRAddressKey = @"YT13Revive_ServerAddress";
 static NSString *const YRErrorDomain = @"YT13Revive";
 
 static void YRShowSettings(NSString *message);
 
-#pragma mark - ソケットによるHTTP
-
-static int YRConnect(NSString *address, int timeoutMs) {
-    NSArray *parts = [address componentsSeparatedByString:@":"];
-    NSString *host = parts[0];
-    NSString *port = parts.count > 1 ? parts[1] : [NSString stringWithFormat:@"%d", YR_PORT];
-    struct addrinfo hints = {0}, *found = NULL;
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    if (host.length == 0 || getaddrinfo(host.UTF8String, port.UTF8String, &hints, &found) != 0)
-        return -1;
-    int fd = socket(found->ai_family, found->ai_socktype, found->ai_protocol);
-    if (fd >= 0) {
-        int one = 1;
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-        int flags = fcntl(fd, F_GETFL, 0);
-        fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-        BOOL ok = connect(fd, found->ai_addr, found->ai_addrlen) == 0;
-        if (!ok && errno == EINPROGRESS) {
-            struct pollfd p = { .fd = fd, .events = POLLOUT };
-            int error = 0;
-            socklen_t size = sizeof(error);
-            ok = poll(&p, 1, timeoutMs) == 1
-                && getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) == 0 && error == 0;
-        }
-        fcntl(fd, F_SETFL, flags);
-        if (!ok) {
-            close(fd);
-            fd = -1;
-        }
-    }
-    freeaddrinfo(found);
-    if (fd >= 0) {
-        // 動画情報の取り出しには数秒かかるため、応答は長めに待つ
-        struct timeval wait = { .tv_sec = 60, .tv_usec = 0 };
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
-    }
-    return fd;
-}
-
-static BOOL YRSendAll(int fd, NSData *data) {
-    const uint8_t *bytes = data.bytes;
-    size_t left = data.length;
-    while (left > 0) {
-        ssize_t n = send(fd, bytes, left, 0);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            return NO;
-        bytes += n;
-        left -= (size_t)n;
-    }
-    return YES;
-}
-
-static ssize_t YRRecv(int fd, void *buffer, size_t size) {
-    ssize_t n;
-    do {
-        n = recv(fd, buffer, size, 0);
-    } while (n < 0 && errno == EINTR);
-    return n;
-}
-
-/// 要求を送り、応答を onResponse と onData に渡す。途中で切れた場合は NO。
-static BOOL YRExchange(int fd, NSString *method, NSString *target, NSString *address,
-                       NSDictionary *headers, NSData *body,
-                       void (^onResponse)(NSInteger status, NSDictionary *headers),
-                       void (^onData)(NSData *data)) {
-    NSMutableString *head = [NSMutableString stringWithFormat:
-        @"%@ %@ HTTP/1.1\r\nHost: %@\r\nConnection: close\r\n", method, target, address];
-    for (NSString *name in headers)
-        [head appendFormat:@"%@: %@\r\n", name, headers[name]];
-    if (body.length || ![method isEqualToString:@"GET"])
-        [head appendFormat:@"Content-Length: %lu\r\n", (unsigned long)body.length];
-    [head appendString:@"\r\n"];
-    if (!YRSendAll(fd, [head dataUsingEncoding:NSUTF8StringEncoding]) || !YRSendAll(fd, body))
-        return NO;
-
-    NSData *separator = [@"\r\n\r\n" dataUsingEncoding:NSASCIIStringEncoding];
-    NSMutableData *received = [NSMutableData data];
-    uint8_t buffer[16 * 1024];
-    NSRange end;
-    while ((end = [received rangeOfData:separator options:0
-                                  range:NSMakeRange(0, received.length)]).location == NSNotFound) {
-        ssize_t n = YRRecv(fd, buffer, sizeof(buffer));
-        if (n <= 0 || received.length > 64 * 1024)
-            return NO;
-        [received appendBytes:buffer length:(NSUInteger)n];
-    }
-
-    NSString *text = [[NSString alloc] initWithData:[received subdataWithRange:NSMakeRange(0, end.location)]
-                                           encoding:NSISOLatin1StringEncoding];
-    NSArray *lines = [text componentsSeparatedByString:@"\r\n"];
-    NSArray *first = [lines[0] componentsSeparatedByString:@" "];
-    if (first.count < 2)
-        return NO;
-    NSMutableDictionary *found = [NSMutableDictionary dictionary];
-    long long expected = -1;
-    for (NSUInteger i = 1; i < lines.count; i++) {
-        NSRange colon = [lines[i] rangeOfString:@":"];
-        if (colon.location == NSNotFound)
-            continue;
-        NSString *name = [lines[i] substringToIndex:colon.location];
-        NSString *value = [[lines[i] substringFromIndex:colon.location + 1]
-            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-        if ([name caseInsensitiveCompare:@"Content-Length"] == NSOrderedSame)
-            expected = value.longLongValue;
-        if ([name caseInsensitiveCompare:@"Connection"] != NSOrderedSame)
-            found[name] = value;
-    }
-    NSInteger status = [first[1] integerValue];
-    if (status == 204 || status == 304 || [method isEqualToString:@"HEAD"])
-        expected = 0;
-    onResponse(status, found);
-
-    long long total = 0;
-    NSUInteger start = NSMaxRange(end);
-    if (received.length > start) {
-        NSData *rest = [received subdataWithRange:NSMakeRange(start, received.length - start)];
-        total = (long long)rest.length;
-        onData(rest);
-    }
-    while (expected < 0 || total < expected) {
-        ssize_t n = YRRecv(fd, buffer, sizeof(buffer));
-        if (n == 0)
-            return expected < 0;   // 長さの指定がない応答は、切断が終わりの合図
-        if (n < 0)
-            return NO;
-        total += n;
-        onData([NSData dataWithBytes:buffer length:(NSUInteger)n]);
-    }
-    return YES;
-}
-
 #pragma mark - PCの発見
 
-/// "192.168.0.10:8013" の形に整える。使えない文字があれば nil。
-static NSString *YRCleanAddress(NSString *text) {
-    text = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([text hasPrefix:@"http://"])
-        text = [text substringFromIndex:7];
-    text = [text componentsSeparatedByString:@"/"][0];
-    NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
-        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_:"] invertedSet];
-    if (text.length == 0 || [text rangeOfCharacterFromSet:bad].location != NSNotFound)
-        return nil;
-    if ([text rangeOfString:@":"].location == NSNotFound)
-        text = [text stringByAppendingFormat:@":%d", YR_PORT];
-    return text;
+static NSString *YRProblem;     // 外のURLにつながらない理由。YRLockの中で読み書きする
+
+/// https:// のURLにつながらない理由を、画面に出す言葉にする
+static NSString *YRDescribeFailure(NSInteger status) {
+    if (status)
+        return [NSString stringWithFormat:@"家のPCまで届きません (%ld)。PCの中継サーバーとトンネルが動いているか確認してください。"
+                                          @"作ったばかりのURLは、使えるまで数分かかります。", (long)status];
+    switch (YRFailStage) {
+        case YRStageName:
+            return @"URLが見つかりません。打ち間違いがないか確認してください。作ったばかりのURLは、使えるまで数分かかります。";
+        case YRStageTLS:
+            return [NSString stringWithFormat:@"暗号化した接続を始められません (%d)。iPhoneの日付と時刻が正しいか確認してください。",
+                YRFailCode];
+        default:
+            return @"つながりません。iPhoneがインターネットにつながっているか確認してください。";
+    }
 }
 
 static BOOL YRPing(NSString *address) {
-    int fd = YRConnect(address, 1500);
-    if (fd < 0)
-        return NO;
-    NSMutableData *answer = [NSMutableData data];
-    YRExchange(fd, @"GET", @"/ping", address, @{}, nil,
-               ^(NSInteger status, NSDictionary *headers) {},
-               ^(NSData *data) { [answer appendData:data]; });
-    close(fd);
-    return [answer isEqualToData:[@"YT13REVIVE!" dataUsingEncoding:NSASCIIStringEncoding]];
+    BOOL secure = YRIsSecure(address);
+    for (int attempt = 0; attempt < (secure ? 2 : 1); attempt++) {
+        __block NSInteger answered = 0;
+        YRFailStage = YRStageNone;
+        int fd = YRConnect(address, secure ? 8000 : 1500);
+        if (fd >= 0) {
+            NSMutableData *answer = [NSMutableData data];
+            YRExchange(fd, @"GET", @"/ping", address, @{}, nil,
+                       ^(NSInteger status, NSDictionary *headers) { answered = status; },
+                       ^(NSData *data) { [answer appendData:data]; });
+            close(fd);
+            if ([answer isEqualToData:[@"YT13REVIVE!" dataUsingEncoding:NSASCIIStringEncoding]]) {
+                YRProblem = nil;
+                return YES;
+            }
+        }
+        YRProblem = secure ? YRDescribeFailure(answered) : nil;
+    }
+    return NO;
 }
 
 /// LANに呼びかけ、答えたPCのアドレスを返す。
@@ -261,18 +133,20 @@ static NSString *YRServer(void) {
             return nil;    // 失敗した直後に、たまった要求の数だけ探し直さない
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         NSString *saved = [defaults stringForKey:YRAddressKey];
+        YRProblem = nil;
         NSString *found = saved && YRPing(saved) ? saved : YRDiscover();
-        if (found && ![found isEqualToString:saved]) {
+        // 入力されたURLは、一時的につながらなくても消さない（家のPCのLANのアドレスで上書きしない）
+        if (found && ![found isEqualToString:saved] && !(saved && YRIsSecure(saved))) {
             [defaults setObject:found forKey:YRAddressKey];
             [defaults synchronize];
         }
         YRConfirmedAddress = found;
         YRLastFailure = found ? nil : [NSDate date];
         if (!found) {
+            NSString *problem = YRProblem ?: @"PCの中継サーバーが見つかりません。PCでサーバーを起動し、同じWi-Fiにつないでください。"
+                                             @"外で使うときは、https:// で始まるURLを入れてください。";
             static dispatch_once_t once;   // 自動で出すのは起動ごとに1回だけ
-            dispatch_once(&once, ^{
-                YRShowSettings(@"PCの中継サーバーが見つかりません。PCでサーバーを起動し、同じWi-Fiにつないでください。");
-            });
+            dispatch_once(&once, ^{ YRShowSettings(problem); });
         }
         return found;
     }
@@ -288,7 +162,7 @@ static void YRForgetServer(void) {
 static void YRSend(NSString *path, NSString *text) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *address = YRServer();
-        int fd = address ? YRConnect(address, 1500) : -1;
+        int fd = address ? YRConnect(address, YRIsSecure(address) ? 8000 : 1500) : -1;
         if (fd < 0)
             return;
         YRExchange(fd, @"POST", path, address, @{ @"Content-Type": @"text/plain" },
@@ -473,7 +347,7 @@ static BOOL YRShouldRelay(NSURL *url) {
     NSURL *url = request.URL;
     NSData *body = [self requestBody];
     NSString *address = YRServer();
-    int fd = address ? YRConnect(address, 5000) : -1;
+    int fd = address ? YRConnect(address, YRIsSecure(address) ? 15000 : 5000) : -1;
     if (fd < 0) {
         if (address)
             YRForgetServer();   // PCのアドレスが変わった可能性がある。次の要求で探し直す
@@ -501,6 +375,10 @@ static BOOL YRShouldRelay(NSURL *url) {
     if (parts.percentEncodedQuery)
         [target appendFormat:@"?%@", parts.percentEncodedQuery];
     BOOL isAPI = [url.path hasPrefix:@"/youtubei/"];
+    // 外のURLでは、応答の中の再生用のURLを https に直すため、全部受け取ってから渡す
+    NSMutableData *whole = isAPI && YRIsSecure(address) ? [NSMutableData data] : nil;
+    if (whole)
+        headers[@"Host"] = YRHostForAPI(address);
 
     BOOL complete = YRExchange(fd, request.HTTPMethod ?: @"GET", target, address, headers, body,
         ^(NSInteger status, NSDictionary *fields) {
@@ -512,8 +390,15 @@ static BOOL YRShouldRelay(NSURL *url) {
             }];
         },
         ^(NSData *data) {
-            [self notify:^{ [self.client URLProtocol:self didLoadData:data]; }];
+            if (whole)
+                [whole appendData:data];
+            else
+                [self notify:^{ [self.client URLProtocol:self didLoadData:data]; }];
         });
+    if (complete && whole.length) {
+        YRFixURLs(whole, address);
+        [self notify:^{ [self.client URLProtocol:self didLoadData:whole]; }];
+    }
 
     @synchronized (self) {
         _socket = -1;
@@ -596,9 +481,16 @@ static void YRUseAddress(NSString *address) {
     [defaults synchronize];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         YRForgetServer();
-        NSString *found = YRServer();
-        YRShowSettings(found ? [NSString stringWithFormat:@"接続できました: %@\nホームを下に引っ張ると読み込み直します。", found]
-                             : @"接続できません。PCのサーバーとファイアウォールの設定を確認してください。");
+        NSString *found = YRServer(), *problem;
+        @synchronized (YRLock()) {
+            problem = YRProblem;
+        }
+        if (found && problem)   // URLはだめだったが、同じWi-FiにPCが見つかった
+            YRShowSettings([NSString stringWithFormat:@"%@\n今は同じWi-FiのPCを使います: %@", problem, found]);
+        else if (found)
+            YRShowSettings([NSString stringWithFormat:@"接続できました: %@\nホームを下に引っ張ると読み込み直します。", found]);
+        else
+            YRShowSettings(problem ?: @"接続できません。PCのサーバーとファイアウォールの設定を確認してください。");
     });
 }
 
@@ -615,7 +507,10 @@ static void YRShowSettings(NSString *message) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"YT13 Revive"
             message:message preferredStyle:UIAlertControllerStyleAlert];
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-            field.placeholder = @"192.168.0.10:8013";
+            field.placeholder = @"192.168.0.10:8013 か https://…";
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
             field.text = [[NSUserDefaults standardUserDefaults] stringForKey:YRAddressKey];
             field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         }];
@@ -626,7 +521,7 @@ static void YRShowSettings(NSString *message) {
                 if (address)
                     YRUseAddress(address);
                 else
-                    YRShowSettings(@"アドレスの形が正しくありません。例: 192.168.0.10:8013");
+                    YRShowSettings(@"アドレスの形が正しくありません。例: 192.168.0.10:8013 または https://xxxx.trycloudflare.com");
             }]];
         [alert addAction:[UIAlertAction actionWithTitle:@"自動で探す" style:UIAlertActionStyleDefault
             handler:^(UIAlertAction *action) { YRUseAddress(nil); }]];

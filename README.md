@@ -62,6 +62,17 @@ Windows 10以降に、[Python](https://www.python.org/) 3.10以上と [Node.js](
 > [!NOTE]
 > GitHubのURLを直接追加しない理由: `github.io` の証明書を発行しているLet's Encryptのルート証明書（ISRG Root X1）は、iOS 9に入っていません。そのためPCがGitHubから受け取ってHTTPで渡します。iPhoneにISRG Root X1を入れてある場合は、GitHubのURLを直接追加できます。
 
+## 外出先で使う（ポート解放は不要）
+
+YT13 Revive 1.1.0から、`https://` で始まるURLも使えます。PCは家で動かしたままにし、iPhoneはテザリングなどでインターネットにつなぎます。
+
+1. PCのスリープを切り、`start.bat` でサーバーを動かします。
+2. [cloudflared](https://developers.cloudflare.com/tunnel/) を入れて、別の画面で `cloudflared tunnel --url http://127.0.0.1:8013` を実行します。
+3. 表示された `https://○○.trycloudflare.com` を、iPhoneのYouTubeの設定画面（3本指で長押し）に入れます。作ったばかりのURLは、使えるまで数分かかります。
+
+> [!WARNING]
+> URLを知っている人は誰でも中継サーバーを使えます。人に教えず、使い終わったらcloudflaredを止めてください。URLは起動するたびに変わります。
+
 ## 設定
 
 **iPhone側**: YouTubeの画面を3本指で長押しすると、PCのアドレスを変える画面が出ます。
